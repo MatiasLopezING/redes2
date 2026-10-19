@@ -263,6 +263,17 @@ ip6tables -P FORWARD ACCEPT
 
 ---
 
+## Inciso A - Feedback
+ 
+> La estrategia de usar un tunel 6in4 es realmente la mas optima? 
+> 
+> la topologia spine-leaf es una arquitectura para datacenters, se diseño para resolver el problema del trafico masivo de "este a oeste" (comunicacion entre servidores), esto ayuda a tener una baja latencia.
+> 
+> Encapsular trafico IPv6 en paquetes IPv4 implica una sobrecarga en el encabezado (overhead), aumenta el uso de la CPU en los Spines. 
+> 
+> En un fabric Spine-Leaf, no habilitar IPv6 nativo no ahorra trabajo, solo lo acumula para despues. Las arquitecturas modernas (como BGP EVPN o BGP unnumbered) están diseñadas para ser Dual-Stack (correr IPv4 e IPv6 juntos) desde el día cero usando direcciones Link-Local, lo que significa que ni siquiera hay que planificar un esquema de direccionamiento complejo para los enlaces punto a punto intermedios. 
+
+
 ## Inciso B — Ruteo estático IPv4 e IPv6
 
 ### Criterio adoptado
