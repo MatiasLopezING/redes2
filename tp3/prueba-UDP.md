@@ -128,21 +128,7 @@ sha256sum /tmp/file-in
 
 Si ambos hashes coinciden, el contenido recibido es idéntico al original.
 
-# Inciso c — Envio sin server escuchando, `ss`/`netstat` y pérdida de paquetes en enlace
-
-Preparación
-Usaremos:
-- n34: emisor.
-- n33: receptor.
-- Puerto UDP: 8000.
-- Destino: 16.0.5.130 (la IP que venís usando para n33).
-- Archivo de prueba: /tmp/file-in.
-
-En n34, verificá que el archivo exista:
-```bash
-cat /tmp/file-in
-sha256sum /tmp/file-in
-```
+# Inciso C — Envio sin server escuchando, `ss`/`netstat` y pérdida de paquetes en enlace
 
 En n33, verificá que no haya un servidor escuchando:
 ```bash
@@ -221,9 +207,11 @@ netstat -anu
 Observá si netcat aparece asociado al puerto 8000 y qué estado muestra.
 
 Comparación a registrar:
-Programa|Protocolo|Estado esperado
-Servidor Python|UDP|UNCONN
-Netcat con -u|UDP|Generalmente UNCONN
+
+|Programa|Protocolo|Estado esperado|
+|---|---|---|
+|Servidor Python|UDP|UNCONN|
+|Netcat con -u|UDP|Generalmente UNCONN|
 
 *Capturas: ss -lunp con Python y luego con netcat, mostrando el puerto 8000.*
 
