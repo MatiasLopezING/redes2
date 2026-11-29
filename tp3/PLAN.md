@@ -43,7 +43,7 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
 - [x] **26.b** — interoperar con netcat en las dos direcciones:
       - `nc -u -l 8000 > /tmp/file-out`  ← contra nuestro `udp_send.py`
       - `cat /tmp/file-in | nc -u <IP> 8000` → contra nuestro `udp_recv.py`
-- [ ] **26.c** — enviar datos **antes** de levantar el servidor; ver cómo lo notifica
+- [x] **26.c** — enviar datos **antes** de levantar el servidor; ver cómo lo notifica
       el stack (ICMP Port Unreachable 3/3). Comparar estados con `ss -u -a`.
       Agregar pérdida a un enlace y ver qué pasa (spoiler: UDP no reacciona).
 - [ ] **26.d** — capturar con Wireshark y mostrar el **formato del datagrama UDP**
