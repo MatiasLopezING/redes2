@@ -49,15 +49,15 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
 - [ ] **26.d** — capturar con Wireshark y mostrar el **formato del datagrama UDP**
       (4 campos: puerto origen, destino, longitud, checksum) y su encapsulación en IP.
 
-### Persona B — TCP  ·  **MATÍAS** 🔵  _(en curso)_
+### Persona B — TCP  ·  **MATÍAS**  _(completa — 10 capturas)_
 - [x] **27.a** — `src/tcp_send.py` y `src/tcp_recv.py` — escritos y **probados OK** (60 KB, byte a byte)
-- [ ] **27.b** — interoperar con netcat:
+- [x] **27.b** — interoperar con netcat:
       - `nc -N -l 8000 > /tmp/file-out`  ← contra nuestro `tcp_send.py`
       - `cat /tmp/file-in | nc -N <IP> 8000` → contra nuestro `tcp_recv.py`
       - (el `-N` cierra al terminar; nuestro `shutdown(SHUT_WR)` hace lo mismo)
-- [ ] **27.g** — **control de flujo**: correr el receptor con `--lento`
+- [x] **27.g** — **control de flujo**: correr el receptor con `--lento`
       y capturar los `TCP ZeroWindow` / `Window Update`.
-- [ ] **27.h** — agregar **pérdida** a un enlace (en CORE: botón derecho sobre el
+- [x] **27.h** — agregar **pérdida** a un enlace (en CORE: botón derecho sobre el
       enlace → Configure → loss %). Capturar retransmisiones.
       Responder: se activa el **control de congestión** (no el de flujo).
 
