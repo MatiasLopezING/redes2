@@ -147,30 +147,188 @@ quedaría bloqueado en `recv()` indefinidamente.
 
 ## 27.c — Servicios extra en n34 (echo, discard)
 
-> _Cómo se levantaron y verificación con `ss -tulnp`._
+`inetd` (Internet Super-Server o super daemon) es un demonio de Linux que escucha en múltiples puertos TCP y UDP al mismo tiempo en lugar de tener un proceso separado por cada servicio. Cuando llega una conexión, `inetd` la atiende directamente (si es un servicio interno simple como echo, discard o daytime) o lanza el programa correspondiente bajo demanda.
 
+Debemos instalarlo desde la consola de la VM: 
+```bash
+sudo apt update && sudo apt install openbsd-inetd
+```
+Para configurar los servicios del demonio, debemos crear un archivo `inetd.conf` para habilitar los servicios internos echo (puerto 7), discard (puerto 9) y daytime (puerto 13) tanto en TCP (stream) como en UDP (dgram):
+```bash
+cat << 'EOF' > /tmp/inetd.conf
+echo     stream  tcp  nowait  root  internal
+echo     dgram   udp  wait    root  internal
+discard  stream  tcp  nowait  root  internal
+discard  dgram   udp  wait    root  internal
+daytime  stream  tcp  nowait  root  internal
+daytime  dgram   udp  wait    root  internal
+EOF
+```
+Ejecutamos el demonio pasandole el archivo y comprobamos su funcinamiento: 
+```bash
+inetd /tmp/inetd.conf
+#Comprobamos
+ss -atunp
+```
 ![](capturas/)
 
 ## 27.d — Conexión desde n33 a discard y echo
 
-> _Cantidad de segmentos, flags y opciones del encabezado TCP
-> (MSS, SACK permitted, Window Scale, Timestamps)._
+>`echo` y `discard` son dos servicios de red clásicos y minimalistas definidos en los primeros estándares de Internet (RFCs) específicamente para hacer pruebas, diagnóstico y depuración de redes, tanto sobre TCP como sobre UDP. Por ser tan simples, vienen integrados directamente dentro de `inetd` sin necesitar programas externos.
 
+Una vez que tengamos al demonio corriendo en n34 vamos a iniciar las pruebas mandando datos desde n33.
+
+Mediante tcpdump ponemos a n34 a escuchar el trafico de la interfaz eth0 puerto 9 (conexion al servicio discard): 
+```bash
+tcpdump -l -i eth0 -n tcp port 9
+```
+Eviamos datos desde n33: 
+```bash
+echo "Hola discard" | nc -N 16.0.0.10 9
+```
+Conexion al servicio echo (puerto 7), iniciamos la captura en n34:
+```bash
+tcpdump -l -i eth0 -n tcp port 7
+```
+Enviamos datos desde n33: 
+```bash
+echo "Hola echo" | nc -N 16.0.0.10 7
+```
+### Conclusiones — Servicios `discard` y `echo` sobre TCP 
+
+#### 1. Cantidad de segmentos
+* **Servicio `discard` (puerto 9) — 8 segmentos en total:**
+  * 3 segmentos de apertura (*3-way handshake*: `SYN`, `SYN/ACK`, `ACK`).
+  * 2 segmentos de transferencia: 1 de datos desde `n33` hacia `n34` (`length 13`) y 1 `ACK` de confirmación. El servidor descarta los datos y no envía respuesta de aplicación.
+  * 3 segmentos de cierre: `n33` envía `FIN/ACK`, `n34` agrupa su confirmación y su propio cierre en un único `FIN/ACK` (*piggybacking*), y `n33` cierra con el `ACK` final.
+* **Servicio `echo` (puerto 7) — 10 segmentos en total:**
+  * Mismos 3 segmentos de apertura y 3 de cierre que en `discard`.
+  * 4 segmentos de transferencia (2 más que en `discard`): `n33` envía los datos (`length 10`), `n34` responde `ACK`, luego `n34` devuelve los mismos 10 bytes en un segmento de datos propio (`PSH/ACK`, `length 10`) y `n33` confirma con su `ACK`.
+
+#### 2. Flags utilizados
+* **`[S]` (`SYN`):** Inicio de la conexión por parte del cliente (`n33`).
+* **`[S.]` (`SYN, ACK`):** Aceptación y confirmación del servidor (`n34`).
+* **`[.]` (`ACK`):** Confirmaciones puras sin datos (`length 0`).
+* **`[P.]` (`PSH, ACK`):** Segmentos que transportan carga útil de aplicación (`length 13` en `discard`, `length 10` en `echo`).
+* **`[F.]` (`FIN, ACK`):** Cierre ordenado de cada extremo.
+
+#### 3. Opciones extra en los encabezados TCP
+* **En la apertura (`SYN` y `SYN, ACK`):** Se negocian `mss 1460` (tamaño máximo de segmento útil), `sackOK` (habilita *Selective Acknowledgments*), `TS val / ecr` (*Timestamps* para calcular el RTT), `wscale 7` (factor de escala de ventana de $2^7 = 128$) y `nop` (relleno de alineación).
+* **En el resto de la conexión:** Todos los segmentos posteriores llevan únicamente `[nop, nop, TS val ..., ecr ...]` (12 bytes extra de encabezado).
 ![](capturas/)
 
 ## 27.e — Estados: SYN_SENT, TIME_WAIT, FIN_WAIT2
 
-> _En qué estado queda el que hace el cierre activo. Con cuántos segmentos
-> se cerró la conexión. Otras variantes de cierre. Valor del 2MSL._
+**SYN_SENT**: Es un estado de APERTURA del lado del Cliente. Cuando el Cliente intenta iniciar conexion con el Servidor manda un Flag SYN y se queda esperando en el estado **SYN_SENT** a que el Servidor le responda con un **SYN, ACK**.
 
+Para poder ver estos estados usaremos los servicios `nc (netcat)` es una herramienta de línea de comandos que permite abrir conexiones TCP o UDP directamente desde la terminal. Lo que hace es conectar un socket de red con el teclado y pantalla (entrada y salida estándar), todo lo que escribís en un host Cliente (n34) sale por la red, y todo lo que llega por la red se imprime en la consola del servidor (n33).
+
+Abrimos la terminal n33 (Servidor) y ejecutamos: 
+```bash
+iptables -A INPUT -p tcp --dport 8000 -j DROP 
+```
+con esto bloquemos los paquetes entrantes al puerto 8000
+
+En n34 iniciamos una conexion con nc en segundo plano
+```bash 
+nc 16.0.5.130 8000 &
+```
+La consola devuelve un numero de proceso y se queda intentando crear la conexion en estado **SYN_SENT**, para poder verlo ejecutamos: 
+```bash 
+ss -tan | grep 8000
+```
+Una vez probado debemos quitar el bloque y volver a la normalidad: 
+```bash
+# En n33:
+iptables -D INPUT -p tcp --dport 8000 -j DROP
+
+# En n34:
+killall nc
+```
+**FIN_WAIT_2**: Es un estado del lado del Cliente. Cuando el Cliente cierra la conexion tcp manda el flag **FIN** pasa al estado de **FIN_WAIT_2** esperando el **FIN** del Servidor.
+Para poder ver el estado necesitamos que el Servidor (n34) demore al menos 60 seg en enviar su **FIN** para cerrar la conexion, para esto ejecutamos: 
+
+En n33: 
+```bash 
+python3 -c 'import socket, time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("",8000)); s.listen(1); c,_=s.accept(); print(c.recv(1024)); time.sleep(60)'
+```
+
+En n34, ejecutamos de prueba: 
+```bash
+echo "Hola" | nc -N 16.0.5.130 8000 &
+```
+y ahora antes de que pasen los 60 seg, ejecutamos seguidamente: 
+```bash 
+ss -tan | grep 8000
+```
+La consola nos mostrara el estado **FIN_WAIT_2**
+
+**TIME_WAIT**:  Es un estado del lado del Cliente. El Cliente ya mando **FIN** y el **ACK** para cerrar la conexion, pero mantiene el Socket retenido un tiempo 2MSL (Maximum Segment Lifetime) que usualmente para SO Linux es de 60 segundos. 
+
+Si el último **ACK** que mando el Cliente (n34) se pierde en la red, el otro lado, el Servidor (n33) va a retransmitir su **FIN**; como todavía está en **TIME_WAIT**, podra volver a responderle **ACK**.
+
+Para probarlo usamos los archivos del inciso 27a) 
+
+En n34, creamos un archivo de texto: 
+```bash
+echo "Mensaje desde n34 a n33 probando TCP" > /tmp/file-in
+```
+Luego, en n33: 
+```bash
+python3 /ruta/a/tcp_recv.py 8000 /tmp/file-out
+```
+Ahora enviamos el archivo desde n34: 
+```bash
+python3 /ruta/a/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+```
+Ahora antes de que cierre la conexion (antes de los 60 seg), ejecutamos: 
+```bash
+ss -tan | grep 8000
+```
+Con esto veremos el estado **TIME_WAIT**
+
+### Conclusiones — Cierre de conexión TCP
+
+* **Estado del cierre activo:** El extremo que inicia el cierre activo queda en estado **`TIME_WAIT`** durante `2MSL` (en Linux este valor está fijado en **60 segundos** por el kernel) antes de liberar definitivamente el socket.
+* **Cantidad de segmentos:** Un cierre ordenado estándar se completa en **4 segmentos** (*4-way handshake*: `FIN` → `ACK` → `FIN` → `ACK`).
+* **Otras variantes de cierre:**
+  * **En 3 segmentos:** El receptor del primer `FIN` no tiene más datos pendientes y agrupa su confirmación y su cierre en un único segmento (`FIN, ACK`).
+  * **Cierre simultáneo:** Ambos extremos envían `FIN` al mismo tiempo, pasando por el estado `CLOSING` antes de `TIME_WAIT`.
+  * **Cierre abrupto (abortivo):** Uno de los extremos envía un segmento con el flag **`RST`**, destruyendo la conexión inmediatamente sin pasar por `TIME_WAIT`.
 ![](capturas/)
 
 ## 27.f — Conexión a un puerto sin proceso escuchando
 
-> _Flags de la respuesta (RST, ACK)._
+Para probar esto vamos a hacer lo siguiente, usaremos `tcpdump`, es un analizador de paquetes (sniffer) por línea de comandos para Linux. Cumple exactamente la misma función que Wireshark, pero directo en la terminal y sin interfaz gráfica: captura y te muestra en tiempo real los encabezados de los paquetes que entran y salen por una placa de red.
 
+En el Servidor n33, elegimos un puerto que seguro este libre:
+```bash
+tcpdump -i eth0 -n tcp port 9999
+```
+`-i eth0`: indica la interfaz de red sobre la que va a escuchar.
+
+`-n`: desactiva la resolución de nombres. Hace que muestre las direcciones IP y los puertos en números, por ejemplo 16.0.5.130:9999
+
+`tcp port 9999`: es el filtro de captura.
+
+Ahora en n34 intentamos abrir una conexion en ese puerto: 
+```bash 
+nc -v 16.0.5.130 9999
+```
+nc se cierra en el acto devolviendo `nc: connect to 16.0.5.130 port 9999 (tcp) failed: Connection refused`
+
+En n33 observamos (luego de presionar Crtl + C) la salida de `tcpdump` en n33. Veremos exactamente dos paquetes:
+
+`16.0.0.10.<puerto_efímero> > 16.0.5.130.9999: Flags [S]` → el SYN enviado por n34.
+
+`16.0.5.130.9999 > 16.0.0.10.<puerto_efímero>: Flags [R.]` → la respuesta RST, ACK de n33.
+
+### Conclusiones — Conexión a un puerto cerrado
+
+* **Notificación de TCP:** Al recibir un segmento `SYN` en un puerto donde no hay ningún proceso en estado `LISTEN`, el stack TCP del host destino responde de forma inmediata y activa con un segmento que lleva los flags **`RST, ACK`** (mostrado como `[R.]` en `tcpdump`).
+* **Significado de los flags:** El `ACK` acusa recibo del `SYN` recibido (`ack = seq + 1`) y el `RST` (*Reset*) ordena abortar el intento de conexión al instante, sin iniciar el *3-way handshake* ni dejar el socket en espera.
+* **Efecto en el cliente:** Al recibir el `RST, ACK`, el sistema operativo del cliente cierra el socket inmediatamente y le devuelve a la aplicación el error **`Connection refused`**.
 ![](capturas/)
-
 ## 27.g — Activación del control de flujo
 
 Para forzar el control de flujo se corrió el receptor en modo `--lento`, que
