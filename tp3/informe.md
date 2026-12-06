@@ -164,7 +164,7 @@ daytime  stream  tcp  nowait  root  internal
 daytime  dgram   udp  wait    root  internal
 EOF
 ```
-Ejecutamos el demonio pasándole el archivo y comprobamos su funcionamiento: 
+Se ejecuta el demonio indicándole el archivo de configuración y se comprueba el resultado: 
 ```bash
 inetd "$PWD/inetd.conf"
 # Comprobamos
@@ -177,29 +177,29 @@ ss -atunp | grep -E ':7 |:9 |:13 '
 
 >`echo` y `discard` son dos servicios de red clásicos y minimalistas definidos en los primeros estándares de Internet (RFCs) específicamente para hacer pruebas, diagnóstico y depuración de redes, tanto sobre TCP como sobre UDP. Por ser tan simples, vienen integrados directamente dentro de `inetd` sin necesitar programas externos.
 
-Una vez que tengamos al demonio corriendo en n34 vamos a iniciar las pruebas mandando datos desde n33.
+Con el demonio en ejecución en n34, se realizaron las pruebas enviando datos desde n33.
 
-Mediante tcpdump ponemos a n34 a escuchar el trafico de la interfaz eth0 puerto 9 (conexion al servicio discard): 
+Mediante `tcpdump` se captura en n34 el tráfico de la interfaz `eth0` sobre el puerto 9, correspondiente al servicio `discard`: 
 ```bash
 tcpdump -l -i eth0 -n tcp port 9
 ```
-Eviamos datos desde n33: 
+Desde n33 se envían los datos: 
 ```bash
 echo "Hola discard" | nc -N 16.0.0.10 9
 ```
-Captura de la consola de n34: 
+Resultado obtenido en la consola de n34: 
 
 ![](capturas/Ejercicio27d_foto1_discard.png)
 *Figura 14. Servicio `discard` (puerto 9). La captura de `tcpdump` en n34 muestra los 8 segmentos de la conexión: los 3 de apertura, el segmento de datos (`length 13`) con su `ACK` --sin respuesta de aplicación, porque el servicio descarta lo que recibe-- y los 3 del cierre.*
-Conexion al servicio echo (puerto 7), iniciamos la captura en n34:
+Para el servicio `echo` (puerto 7) se repite el procedimiento, iniciando la captura en n34:
 ```bash
 tcpdump -l -i eth0 -n tcp port 7
 ```
-Enviamos datos desde n33: 
+Desde n33 se envían los datos: 
 ```bash
 echo "Hola echo" | nc -N 16.0.0.10 7
 ```
-Captura de la consola de n34: 
+Resultado obtenido en la consola de n34: 
 
 ![](capturas/Ejercicio27d_foto2_echo.png)
 *Figura 15. Servicio `echo` (puerto 7). La conexión insume 10 segmentos: los mismos 3 de apertura y 3 de cierre que en `discard`, pero 4 de transferencia, porque n34 devuelve los 10 bytes recibidos en un segmento propio (`[P.]`, `length 10`) que n33 debe confirmar.*
@@ -225,27 +225,27 @@ Captura de la consola de n34:
 * **En la apertura (`SYN` y `SYN, ACK`):** Se negocian `mss 1460` (tamaño máximo de segmento útil), `sackOK` (habilita *Selective Acknowledgments*), `TS val / ecr` (*Timestamps* para calcular el RTT), `wscale 7` (factor de escala de ventana de $2^7 = 128$) y `nop` (relleno de alineación).
 * **En el resto de la conexión:** Todos los segmentos posteriores llevan únicamente `[nop, nop, TS val ..., ecr ...]` (12 bytes extra de encabezado).
 
-## 27.e — Estados: SYN_SENT, TIME_WAIT, FIN_WAIT2
+## 27.e — Estados: SYN_SENT, FIN_WAIT_2 y TIME_WAIT
 
-**SYN_SENT**: Es un estado de APERTURA del lado del Cliente. Cuando el Cliente intenta iniciar conexion con el Servidor manda un Flag SYN y se queda esperando en el estado **SYN_SENT** a que el Servidor le responda con un **SYN, ACK**.
+**SYN_SENT**: Es un estado de APERTURA del lado del Cliente. Cuando el Cliente intenta iniciar conexión con el Servidor manda un Flag SYN y se queda esperando en el estado **SYN_SENT** a que el Servidor le responda con un **SYN, ACK**.
 
-Para poder ver estos estados usaremos los servicios `nc (netcat)` es una herramienta de línea de comandos que permite abrir conexiones TCP o UDP directamente desde la terminal. Lo que hace es conectar un socket de red con el teclado y pantalla (entrada y salida estándar), todo lo que escribís en un host Cliente (n34) sale por la red, y todo lo que llega por la red se imprime en la consola del servidor (n33).
+Para provocar y observar estos estados se utiliza `netcat` (`nc`), una herramienta de línea de comandos que permite abrir conexiones TCP o UDP directamente desde la terminal. Su función es conectar un socket de red con la entrada y la salida estándar: lo que se escribe en el extremo cliente (n34) se transmite por la red, y lo que llega por la red se imprime en la consola del extremo servidor (n33).
 
-Abrimos la terminal n33 (Servidor) y ejecutamos: 
+En la terminal de n33, que actúa como servidor, se ejecuta: 
 ```bash
 iptables -A INPUT -p tcp --dport 8000 -j DROP 
 ```
-con esto bloquemos los paquetes entrantes al puerto 8000
+De este modo se descartan los paquetes entrantes al puerto 8000, por lo que el `SYN` del cliente queda sin respuesta.
 
-En n34 iniciamos una conexion con nc en segundo plano
+En n34 se inicia una conexión con `nc` en segundo plano:
 ```bash 
 nc 16.0.5.130 8000 &
 ```
-La consola devuelve un numero de proceso y se queda intentando crear la conexion en estado **SYN_SENT**, para poder verlo ejecutamos: 
+La consola devuelve el número de proceso y la conexión permanece en estado **SYN_SENT**. Para comprobarlo se ejecuta: 
 ```bash 
 ss -tan | grep 8000
 ```
-Una vez probado debemos quitar el bloque y volver a la normalidad: 
+Finalizada la prueba se retira la regla y se restituye el estado original: 
 ```bash
 # En n33:
 iptables -D INPUT -p tcp --dport 8000 -j DROP
@@ -254,46 +254,44 @@ iptables -D INPUT -p tcp --dport 8000 -j DROP
 killall nc
 ```
 **FIN_WAIT_2**: Es un estado del extremo que ejecuta el cierre activo, es decir el que manda el primer **FIN** (en esta prueba, n34). Una vez que ese **FIN** fue confirmado con un **ACK**, el socket queda en **FIN_WAIT_2** esperando el **FIN** del otro extremo, que todavía puede seguir transmitiendo: el cierre es independiente en cada sentido.
-Para poder observar el estado necesitamos que n33 demore al menos 60 seg en enviar su propio **FIN**, para lo cual ejecutamos: 
+Para poder observar el estado es necesario que n33 demore el envío de su propio **FIN**. Con ese fin se ejecuta: 
 
 En n33: 
 ```bash 
 python3 -c 'import socket, time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("",8000)); s.listen(1); c,_=s.accept(); print(c.recv(1024)); time.sleep(60)'
 ```
 
-En n34, ejecutamos de prueba: 
+En n34 se lanza la transferencia de prueba: 
 ```bash
 echo "Hola" | nc -N 16.0.5.130 8000 &
 ```
-y ahora antes de que pasen los 60 seg, ejecutamos seguidamente en n34: 
+y, antes de que n33 despierte, se consulta de inmediato el estado en n34: 
 ```bash 
 ss -tan | grep 8000
 ```
-La consola nos mostrara el estado **FIN_WAIT_2**. El mismo socket visto desde n33 figura en estado `CLOSE_WAIT`: ese es el lado que recibió el **FIN** y todavía no cerró el suyo.
+La consola muestra el estado **FIN_WAIT_2**. El mismo socket visto desde n33 figura en estado `CLOSE_WAIT`: ese es el lado que recibió el **FIN** y todavía no cerró el suyo.
 
 **TIME_WAIT**:  Es un estado del extremo que ejecuta el cierre activo. Ese extremo ya mando su **FIN** y el **ACK** final, pero mantiene el socket retenido un tiempo 2MSL (*Maximum Segment Lifetime*), que en Linux está fijado en 60 segundos por el kernel. 
 
 Si el último **ACK** que mando n34 se pierde en la red, n33 va a retransmitir su **FIN**; como n34 todavía está en **TIME_WAIT**, puede volver a responderle **ACK**.
 
-Para probarlo usamos los archivos del inciso 27a) 
-
-En n34, creamos el archivo de prueba: 
+Para esta prueba se reutilizan los programas del inciso 27.a. En n34 se genera el archivo de prueba: 
 ```bash
 head -c 200000 /dev/urandom > /tmp/file-in
 ```
-Luego, en n33: 
+Luego, en n33 se pone en escucha el receptor: 
 ```bash
 python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out
 ```
-Ahora enviamos el archivo desde n34: 
+A continuación se envía el archivo desde n34: 
 ```bash
 python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
-Ahora antes de que cierre la conexion (antes de los 60 seg), ejecutamos en n34: 
+Antes de que el socket se libere, se consulta el estado en n34: 
 ```bash
 ss -tan | grep 8000
 ```
-Con esto veremos el estado **TIME_WAIT**.
+Se observa entonces el estado **TIME_WAIT**.
 
 El valor de 2MSL de la plataforma no se puede leer de un parametro configurable: en Linux está compilado en el kernel como `TCP_TIMEWAIT_LEN` y no se expone por `sysctl` (el parámetro `net.ipv4.tcp_fin_timeout`, que suele confundirse con este, controla en realidad el tiempo máximo en `FIN_WAIT_2`). La única forma de determinarlo sobre la plataforma es cronometrarlo, midiendo cuánto tarda el socket en desaparecer de la tabla desde que entra en `TIME_WAIT`: 
 ```bash
@@ -305,9 +303,9 @@ echo "TIME_WAIT duro $(( $(date +%s) - t0 )) segundos"
 ### Conclusiones — Cierre de conexión TCP
 
 * **Estado del cierre activo:** El extremo que inicia el cierre activo queda en estado **`TIME_WAIT`** durante `2MSL` (en Linux este valor está fijado en **60 segundos** por el kernel) antes de liberar definitivamente el socket.
-* **Cantidad de segmentos:** Un cierre ordenado estándar se completa en **4 segmentos** (*4-way handshake*: `FIN` → `ACK` → `FIN` → `ACK`).
+* **Cantidad de segmentos:** Conceptualmente el cierre son **cuatro acciones** (`FIN` → `ACK` → `FIN` → `ACK`), porque TCP es full dúplex y cada sentido se cierra de forma independiente. En la práctica suelen viajar en **3 segmentos**, que es lo observado en la captura del inciso 27.a: el extremo que recibe el primer `FIN` no tiene más datos que enviar y agrupa su `ACK` con su propio `FIN` en un mismo segmento (*piggybacking*).
 * **Otras variantes de cierre:**
-  * **En 3 segmentos:** El receptor del primer `FIN` no tiene más datos pendientes y agrupa su confirmación y su cierre en un único segmento (`FIN, ACK`).
+  * **Medio cierre (*half-close*):** El extremo que cierra lo hace sólo en su sentido de escritura (`shutdown(SHUT_WR)`) y sigue en condiciones de recibir, que es el mecanismo utilizado por `tcp_send.py` en el inciso 27.a.
   * **Cierre simultáneo:** Ambos extremos envían `FIN` al mismo tiempo, pasando por el estado `CLOSING` antes de `TIME_WAIT`.
   * **Cierre abrupto (abortivo):** Uno de los extremos envía un segmento con el flag **`RST`**, destruyendo la conexión inmediatamente sin pasar por `TIME_WAIT`.
 
@@ -318,16 +316,16 @@ echo "TIME_WAIT duro $(( $(date +%s) - t0 )) segundos"
 *Figura 17. Estado `FIN_WAIT_2`. n33 recibió los datos y quedó dormido sin cerrar; n34, que ya envió su `FIN` mediante `nc -N`, muestra el socket `16.0.0.10:38900` en `FIN-WAIT-2` a la espera del `FIN` del otro extremo.*
 
 ![](capturas/Ejercicio27e_foto3_time_wait.png)
-*Figura 18. Estado `TIME_WAIT`. Tras completarse la transferencia de los 200000 bytes, n34 --extremo que inició el cierre-- retiene los sockets en `TIME-WAIT`. Se observan dos: el de la transferencia y el de la prueba anterior, que ya recibió el `FIN` de n33 y transitó de `FIN-WAIT-2` a `TIME-WAIT`.*
+*Figura 18. Estado `TIME_WAIT`. Tras completarse la transferencia de los 200 000 bytes, n34 --extremo que inició el cierre-- retiene los sockets en `TIME-WAIT`. Se observan dos: el de la transferencia y el de la prueba anterior, que ya recibió el `FIN` de n33 y transitó de `FIN-WAIT-2` a `TIME-WAIT`.*
 
 ![](capturas/Ejercicio27e_foto4_2msl.png)
 *Figura 19. Medición del 2MSL. El bucle cronometra la permanencia del socket `16.0.0.10:52942` en `TIME-WAIT`, desde que se cierra la conexión hasta que desaparece de la tabla, y arroja **61 segundos**. El valor corresponde a los 60 segundos que el kernel de Linux fija en `TCP_TIMEWAIT_LEN` más el segundo de granularidad del propio bucle de medición (`sleep 1`).*
 
 ## 27.f — Conexión a un puerto sin proceso escuchando
 
-Para probar esto vamos a hacer lo siguiente, usaremos `tcpdump`, es un analizador de paquetes (sniffer) por línea de comandos para Linux. Cumple exactamente la misma función que Wireshark, pero directo en la terminal y sin interfaz gráfica: captura y te muestra en tiempo real los encabezados de los paquetes que entran y salen por una placa de red.
+Para esta prueba se emplea `tcpdump`, un analizador de paquetes por línea de comandos. Cumple la misma función que Wireshark, pero se ejecuta directamente en la terminal y sin interfaz gráfica: captura y muestra en tiempo real los encabezados de los paquetes que entran y salen por una interfaz de red.
 
-En el Servidor n33, elegimos un puerto que seguro este libre:
+En n33 se captura sobre un puerto sobre el que no hay ningún proceso en escucha:
 ```bash
 tcpdump -i eth0 -n tcp port 9999
 ```
@@ -337,13 +335,13 @@ tcpdump -i eth0 -n tcp port 9999
 
 `tcp port 9999`: es el filtro de captura.
 
-Ahora en n34 intentamos abrir una conexion en ese puerto: 
+Desde n34 se intenta abrir una conexión contra ese puerto: 
 ```bash 
 nc -v 16.0.5.130 9999
 ```
-nc se cierra en el acto devolviendo `nc: connect to 16.0.5.130 port 9999 (tcp) failed: Connection refused`
+`nc` termina en el acto devolviendo `nc: connect to 16.0.5.130 port 9999 (tcp) failed: Connection refused`.
 
-En n33 observamos (luego de presionar Crtl + C) la salida de `tcpdump` en n33. Veremos exactamente dos paquetes:
+Al interrumpir la captura en n33 con `Ctrl + C`, la salida de `tcpdump` contiene exactamente dos paquetes por intento:
 
 `16.0.0.10.<puerto_efímero> > 16.0.5.130.9999: Flags [S]` → el SYN enviado por n34.
 
