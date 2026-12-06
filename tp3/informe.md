@@ -50,33 +50,32 @@ El cliente envía un datagrama de longitud cero cuando termina de leer el archiv
 De esta manera, el receptor puede distinguir entre los datagramas que contienen datos y el datagrama especial que indica la finalización de la transferencia.
 Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por sí mismo mecanismos de confirmación, retransmisión o control de pérdida de datagramas.
 
-![](capturas/)
+![](capturas/Ejercicio26a_foto1_transferencia.png)
+*Figura 1. Tranferencia de archivo desde n34 a n33 y verificación con hash SHA-256.*
 
-*Figura 1. Archivo de prueba generado en el nodo n34 y cálculo de su hash SHA-256.*
-*Figura 2. Envío del archivo desde n34 y recepción de los datagramas UDP en n33.*
-*Figura 3. Verificación del contenido y de la integridad del archivo recibido mediante SHA-256.*
+![](capturas/Ejercicio26a_foto2_trafico.png)
+*Figura 2. Captura del tráfico en la interfaz de n34(izquierda) y la de n33(derecha).*
 
 ## 26.b — Interacción con netcat
 
-> _Mostrar las dos direcciones: nuestro cliente contra `nc -u -l`, y `nc -u` contra nuestro servidor._
+![](capturas/Ejercicio26b_foto3_envio-nc.png)
+*Figura 3. Envio con netcat(`nc -u`) contra nuestro servidor(`tcp_recv.py`) y verificación con hash coincidentes.*
 
-![](capturas/)
-*Figura X. Ejecución del programa receptor Python en n33.*
-*Figura X. Transmisión del archivo desde n34 mediante netcat utilizando UDP.*
-*Figura X. Verificación del archivo recibido y comparación de su hash SHA-256.*
+![](capturas/Ejercicio26b_foto4_recepcion-nc.png)
+*Figura 4. Envio con nuestro servidor(`tcp_send.py`) contra netcat(`nc -u -l`) y verificación con hash coincidentes.*
 
 ## 26.c — Envío sin servidor corriendo, estados y pérdida
 
-> _Qué notifica el stack (ICMP Port Unreachable 3/3). Comparar `ss -u -a` con y sin netcat.
-> Qué pasa al agregar pérdida a un enlace._
+![](capturas/Ejercicio26c_foto5_envio-sin-escucha.png)
+*Figura 5. Envio desde n34 a n33 sin servidor escuchando(izquierda) y recepción de mensaje `ICMP Port Unreachable`(derecha), indicando que el sistema operativo del destino notificó que no hay una aplicación asociada a ese puerto.*
 
-![](capturas/)
+![](capturas/Ejercicio26c_foto6_tranferencia-con-perdida.png)
+*Figura 6. Transferencia de archivo agregando pérdida en el enlace eth0 de n34.*
 
 ## 26.d — Captura: formato del datagrama UDP
 
-> _Los 4 campos del encabezado UDP y su encapsulación en IP._
-
-![](capturas/)
+![](capturas/Ejercicio26d_foto7_datagramaUDP.png)
+*Figura 7. Datagrama UDP encapsulado en IPv4.*
 
 ---
 

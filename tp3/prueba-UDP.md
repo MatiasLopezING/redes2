@@ -295,3 +295,19 @@ tc qdisc show dev eth0
 ```
 
 *Capturas: ruta hacia n33, configuración de netem, ping antes/después y hashes de los archivos.*
+
+# Inciso D — Captura datagrama UDP
+
+De la captura observar:
+
+|Campo|Qué representa|
+|---|---|
+|IP origen|Dirección del emisor|
+|IP destino|Dirección del receptor|
+|Protocol|17 (UDP) en IPv4|
+|UDP Source Port|Puerto de origen|
+|UDP Destination Port|Puerto de destino (8000)|
+|UDP Length|Longitud de cabecera UDP más datos|
+|UDP Checksum|Verificación de integridad del datagrama|
+
+La cabecera UDP tiene 8 bytes y contiene cuatro campos: puerto origen, puerto destino, longitud y checksum.
