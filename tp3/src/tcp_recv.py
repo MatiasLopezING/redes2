@@ -5,10 +5,10 @@ Uso:  python3 tcp_recv.py <puerto> <archivo_salida> [--lento]
 Ej:   python3 tcp_recv.py 8000 /tmp/file-out
       python3 tcp_recv.py 8000 /tmp/file-out --lento   (punto 27.g)
 
---lento: buffer de recepcion chico + lectura demorada (~10 KB/s).
-         Fuerza que la
-         aplicacion no consuma, la ventana anunciada caiga y se active
-         el CONTROL DE FLUJO (se ve como TCP ZeroWindow en Wireshark).
+--lento: reduce el buffer de recepcion e introduce una demora entre
+         lecturas. La aplicacion deja de consumir, la ventana anunciada
+         cae a cero y se activa el control de flujo (punto 27.g);
+         en Wireshark aparece como TCP ZeroWindow.
 """
 import socket, sys, time
 
