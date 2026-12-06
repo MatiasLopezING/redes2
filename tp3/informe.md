@@ -51,7 +51,7 @@ De esta manera, el receptor puede distinguir entre los datagramas que contienen 
 Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por sí mismo mecanismos de confirmación, retransmisión o control de pérdida de datagramas.
 
 ![](capturas/Ejercicio26a_foto1_transferencia.png)
-*Figura 1. Tranferencia de archivo desde n34 a n33 y verificación con hash SHA-256.*
+*Figura 1. Transferencia de archivo desde n34 a n33 y verificación con hash SHA-256.*
 
 ![](capturas/Ejercicio26a_foto2_trafico.png)
 *Figura 2. Captura del tráfico en la interfaz de n34(izquierda) y la de n33(derecha).*
@@ -59,15 +59,15 @@ Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por s�
 ## 26.b — Interacción con netcat
 
 ![](capturas/Ejercicio26b_foto3_envio-nc.png)
-*Figura 3. Envio con netcat(`nc -u`) contra nuestro servidor(`tcp_recv.py`) y verificación con hash coincidentes.*
+*Figura 3. Envío con netcat(`nc -u`) contra nuestro servidor(`udp_recv.py`) y verificación con hash coincidentes.*
 
 ![](capturas/Ejercicio26b_foto4_recepcion-nc.png)
-*Figura 4. Envio con nuestro servidor(`tcp_send.py`) contra netcat(`nc -u -l`) y verificación con hash coincidentes.*
+*Figura 4. Envío con nuestro cliente(`udp_send.py`) contra netcat(`nc -u -l`) y verificación con hash coincidentes.*
 
 ## 26.c — Envío sin servidor corriendo, estados y pérdida
 
 ![](capturas/Ejercicio26c_foto5_envio-sin-escucha.png)
-*Figura 5. Envio desde n34 a n33 sin servidor escuchando(izquierda) y recepción de mensaje `ICMP Port Unreachable`(derecha), indicando que el sistema operativo del destino notificó que no hay una aplicación asociada a ese puerto.*
+*Figura 5. Envío desde n34 a n33 sin servidor escuchando(izquierda) y recepción de mensaje `ICMP Port Unreachable`(derecha), indicando que el sistema operativo del destino notificó que no hay una aplicación asociada a ese puerto.*
 
 ![](capturas/Ejercicio26c_foto6_tranferencia-con-perdida.png)
 *Figura 6. Transferencia de archivo agregando pérdida en el enlace eth0 de n34.*
@@ -102,13 +102,13 @@ A diferencia de UDP, TCP provee un mecanismo propio para señalar el fin de la t
 Se transfirió un archivo de 200 000 bytes desde el nodo n34 hacia el nodo n33 y se comparó el hash SHA-256 en ambos extremos.
 
 ![](capturas/Ejercicio27a_foto1_transferencia.png)
-*Figura X. Transferencia de 200 000 bytes de n34 a n33 y verificación de integridad con SHA-256: el hash del archivo enviado y el del recibido coinciden.*
+*Figura 8. Transferencia de 200 000 bytes de n34 a n33 y verificación de integridad con SHA-256: el hash del archivo enviado y el del recibido coinciden.*
 
 ![](capturas/Ejercicio27a_foto2_handshake.png)
-*Figura X. Establecimiento de la conexión (`SYN` / `SYN,ACK` / `ACK`) y comienzo de la transferencia. Se observan las opciones negociadas en el handshake: `MSS=1460` y `SACK_PERM`.*
+*Figura 9. Establecimiento de la conexión (`SYN` / `SYN,ACK` / `ACK`) y comienzo de la transferencia. Se observan las opciones negociadas en el handshake: `MSS=1460` y `SACK_PERM`.*
 
 ![](capturas/Ejercicio27a_foto3_cierre.png)
-*Figura X. Cierre de la conexión en tres segmentos: `FIN,ACK Seq=200001` del cliente, `FIN,ACK Seq=1 Ack=200002` del servidor y `ACK Ack=2` final.*
+*Figura 10. Cierre de la conexión en tres segmentos: `FIN,ACK Seq=200001` del cliente, `FIN,ACK Seq=1 Ack=200002` del servidor y `ACK Ack=2` final.*
 
 ### Fases de la sesión observadas en la captura
 
@@ -136,22 +136,26 @@ En ambos casos el archivo se recibió completo, con hash SHA-256 coincidente con
 **Justificación:** ninguno de los dos programas define un protocolo de aplicación propio; ambos escriben y leen un flujo de bytes TCP sin estructura adicional, lo que los vuelve intercambiables. La única condición que debe respetarse es el cierre del sentido de escritura: `tcp_send.py` lo realiza mediante `shutdown(SHUT_WR)` y `netcat` mediante la opción `-N`. Ambos producen el mismo segmento FIN, que es lo que permite al receptor determinar que la transferencia finalizó. Sin ese FIN, el receptor permanecería bloqueado en `recv()` de forma indefinida.
 
 ![](capturas/Ejercicio27b_foto1_nc_servidor.png)
-*Figura X. `tcp_send.py` ejecutándose en n34 contra `nc -N -l 8000` en n33. El hash del archivo recibido por netcat coincide con el original.*
+*Figura 11. `tcp_send.py` ejecutándose en n34 contra `nc -N -l 8000` en n33. El hash del archivo recibido por netcat coincide con el original.*
 
 ![](capturas/Ejercicio27b_foto2_nc_cliente.png)
-*Figura X. `cat /tmp/file-in | nc -N` ejecutándose en n34 contra `tcp_recv.py` en n33. La interoperabilidad se verifica en ambos sentidos.*
+*Figura 12. `cat /tmp/file-in | nc -N` ejecutándose en n34 contra `tcp_recv.py` en n33. La interoperabilidad se verifica en ambos sentidos.*
 
 ## 27.c — Servicios extra en n34 (echo, discard)
 
 `inetd` (Internet Super-Server o super daemon) es un demonio de Linux que escucha en múltiples puertos TCP y UDP al mismo tiempo en lugar de tener un proceso separado por cada servicio. Cuando llega una conexión, `inetd` la atiende directamente (si es un servicio interno simple como echo, discard o daytime) o lanza el programa correspondiente bajo demanda.
 
-Debemos instalarlo desde la consola de la VM: 
+El binario ya viene provisto por el paquete `inetutils-inetd` incluido en la imagen de la máquina virtual, de modo que no es necesario instalar nada. Puede verificarse desde el propio nodo con:
 ```bash
-sudo apt update && sudo apt install openbsd-inetd
+which inetd
 ```
-Para configurar los servicios del demonio, debemos crear un archivo `inetd.conf` para habilitar los servicios internos echo (puerto 7), discard (puerto 9) y daytime (puerto 13) tanto en TCP (stream) como en UDP (dgram):
+La configuración y la ejecución deben hacerse **dentro de n34**, no en la máquina virtual: cada nodo de CORE es un *network namespace* independiente, por lo que un `inetd` lanzado en la VM no quedaría escuchando en las interfaces del nodo.
+
+El archivo de configuración se escribe en el directorio de trabajo del propio nodo (`/tmp/pycore.<id>/n34.conf`). No se utiliza `/tmp` porque ese directorio es compartido con la máquina virtual y el nodo no tiene permiso de escritura sobre él.
+
+Para habilitar los servicios internos echo (puerto 7), discard (puerto 9) y daytime (puerto 13) tanto en TCP (stream) como en UDP (dgram):
 ```bash
-cat << 'EOF' > /tmp/inetd.conf
+cat << 'EOF' > inetd.conf
 echo     stream  tcp  nowait  root  internal
 echo     dgram   udp  wait    root  internal
 discard  stream  tcp  nowait  root  internal
@@ -160,13 +164,14 @@ daytime  stream  tcp  nowait  root  internal
 daytime  dgram   udp  wait    root  internal
 EOF
 ```
-Ejecutamos el demonio pasandole el archivo y comprobamos su funcinamiento: 
+Ejecutamos el demonio pasándole el archivo y comprobamos su funcionamiento: 
 ```bash
-inetd /tmp/inetd.conf
-#Comprobamos
-ss -atunp
+inetd "$PWD/inetd.conf"
+# Comprobamos
+ss -atunp | grep -E ':7 |:9 |:13 '
 ```
-![](capturas/)
+![](capturas/Ejercicio27c_foto1_inetd.png)
+*Figura 13. Configuración y puesta en marcha de `inetd` en el nodo n34. La salida de `ss -atunp` muestra los seis sockets (`echo` 7, `discard` 9 y `daytime` 13, en TCP y en UDP) atendidos por un único proceso `inetd` (`pid=60`), lo que evidencia el funcionamiento del demonio como super servidor.*
 
 ## 27.d — Conexión desde n33 a discard y echo
 
@@ -183,7 +188,9 @@ Eviamos datos desde n33:
 echo "Hola discard" | nc -N 16.0.0.10 9
 ```
 Captura de la consola de n34: 
-![](capturas/discardV.png)
+
+![](capturas/Ejercicio27d_foto1_discard.png)
+*Figura 14. Servicio `discard` (puerto 9). La captura de `tcpdump` en n34 muestra los 8 segmentos de la conexión: los 3 de apertura, el segmento de datos (`length 13`) con su `ACK` --sin respuesta de aplicación, porque el servicio descarta lo que recibe-- y los 3 del cierre.*
 Conexion al servicio echo (puerto 7), iniciamos la captura en n34:
 ```bash
 tcpdump -l -i eth0 -n tcp port 7
@@ -193,7 +200,9 @@ Enviamos datos desde n33:
 echo "Hola echo" | nc -N 16.0.0.10 7
 ```
 Captura de la consola de n34: 
-![](capturas/echoV.png)
+
+![](capturas/Ejercicio27d_foto2_echo.png)
+*Figura 15. Servicio `echo` (puerto 7). La conexión insume 10 segmentos: los mismos 3 de apertura y 3 de cierre que en `discard`, pero 4 de transferencia, porque n34 devuelve los 10 bytes recibidos en un segmento propio (`[P.]`, `length 10`) que n33 debe confirmar.*
 ### Conclusiones — Servicios `discard` y `echo` sobre TCP 
 
 #### 1. Cantidad de segmentos
@@ -215,7 +224,6 @@ Captura de la consola de n34:
 #### 3. Opciones extra en los encabezados TCP
 * **En la apertura (`SYN` y `SYN, ACK`):** Se negocian `mss 1460` (tamaño máximo de segmento útil), `sackOK` (habilita *Selective Acknowledgments*), `TS val / ecr` (*Timestamps* para calcular el RTT), `wscale 7` (factor de escala de ventana de $2^7 = 128$) y `nop` (relleno de alineación).
 * **En el resto de la conexión:** Todos los segmentos posteriores llevan únicamente `[nop, nop, TS val ..., ecr ...]` (12 bytes extra de encabezado).
-![](capturas/)
 
 ## 27.e — Estados: SYN_SENT, TIME_WAIT, FIN_WAIT2
 
@@ -245,8 +253,8 @@ iptables -D INPUT -p tcp --dport 8000 -j DROP
 # En n34:
 killall nc
 ```
-**FIN_WAIT_2**: Es un estado del lado del Cliente. Cuando el Cliente cierra la conexion tcp manda el flag **FIN** pasa al estado de **FIN_WAIT_2** esperando el **FIN** del Servidor.
-Para poder ver el estado necesitamos que el Servidor (n34) demore al menos 60 seg en enviar su **FIN** para cerrar la conexion, para esto ejecutamos: 
+**FIN_WAIT_2**: Es un estado del extremo que ejecuta el cierre activo, es decir el que manda el primer **FIN** (en esta prueba, n34). Una vez que ese **FIN** fue confirmado con un **ACK**, el socket queda en **FIN_WAIT_2** esperando el **FIN** del otro extremo, que todavía puede seguir transmitiendo: el cierre es independiente en cada sentido.
+Para poder observar el estado necesitamos que n33 demore al menos 60 seg en enviar su propio **FIN**, para lo cual ejecutamos: 
 
 En n33: 
 ```bash 
@@ -257,35 +265,42 @@ En n34, ejecutamos de prueba:
 ```bash
 echo "Hola" | nc -N 16.0.5.130 8000 &
 ```
-y ahora antes de que pasen los 60 seg, ejecutamos seguidamente: 
+y ahora antes de que pasen los 60 seg, ejecutamos seguidamente en n34: 
 ```bash 
 ss -tan | grep 8000
 ```
-La consola nos mostrara el estado **FIN_WAIT_2**
+La consola nos mostrara el estado **FIN_WAIT_2**. El mismo socket visto desde n33 figura en estado `CLOSE_WAIT`: ese es el lado que recibió el **FIN** y todavía no cerró el suyo.
 
-**TIME_WAIT**:  Es un estado del lado del Cliente. El Cliente ya mando **FIN** y el **ACK** para cerrar la conexion, pero mantiene el Socket retenido un tiempo 2MSL (Maximum Segment Lifetime) que usualmente para SO Linux es de 60 segundos. 
+**TIME_WAIT**:  Es un estado del extremo que ejecuta el cierre activo. Ese extremo ya mando su **FIN** y el **ACK** final, pero mantiene el socket retenido un tiempo 2MSL (*Maximum Segment Lifetime*), que en Linux está fijado en 60 segundos por el kernel. 
 
-Si el último **ACK** que mando el Cliente (n34) se pierde en la red, el otro lado, el Servidor (n33) va a retransmitir su **FIN**; como todavía está en **TIME_WAIT**, podra volver a responderle **ACK**.
+Si el último **ACK** que mando n34 se pierde en la red, n33 va a retransmitir su **FIN**; como n34 todavía está en **TIME_WAIT**, puede volver a responderle **ACK**.
 
 Para probarlo usamos los archivos del inciso 27a) 
 
-En n34, creamos un archivo de texto: 
+En n34, creamos el archivo de prueba: 
 ```bash
-echo "Mensaje desde n34 a n33 probando TCP" > /tmp/file-in
+head -c 200000 /dev/urandom > /tmp/file-in
 ```
 Luego, en n33: 
 ```bash
-python3 /ruta/a/tcp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out
 ```
 Ahora enviamos el archivo desde n34: 
 ```bash
-python3 /ruta/a/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
-Ahora antes de que cierre la conexion (antes de los 60 seg), ejecutamos: 
+Ahora antes de que cierre la conexion (antes de los 60 seg), ejecutamos en n34: 
 ```bash
 ss -tan | grep 8000
 ```
-Con esto veremos el estado **TIME_WAIT**
+Con esto veremos el estado **TIME_WAIT**.
+
+El valor de 2MSL de la plataforma no se puede leer de un parametro configurable: en Linux está compilado en el kernel como `TCP_TIMEWAIT_LEN` y no se expone por `sysctl` (el parámetro `net.ipv4.tcp_fin_timeout`, que suele confundirse con este, controla en realidad el tiempo máximo en `FIN_WAIT_2`). La única forma de determinarlo sobre la plataforma es cronometrarlo, midiendo cuánto tarda el socket en desaparecer de la tabla desde que entra en `TIME_WAIT`: 
+```bash
+t0=$(date +%s)
+while ss -tan | grep -q TIME-WAIT; do sleep 1; done
+echo "TIME_WAIT duro $(( $(date +%s) - t0 )) segundos"
+```
 
 ### Conclusiones — Cierre de conexión TCP
 
@@ -295,7 +310,18 @@ Con esto veremos el estado **TIME_WAIT**
   * **En 3 segmentos:** El receptor del primer `FIN` no tiene más datos pendientes y agrupa su confirmación y su cierre en un único segmento (`FIN, ACK`).
   * **Cierre simultáneo:** Ambos extremos envían `FIN` al mismo tiempo, pasando por el estado `CLOSING` antes de `TIME_WAIT`.
   * **Cierre abrupto (abortivo):** Uno de los extremos envía un segmento con el flag **`RST`**, destruyendo la conexión inmediatamente sin pasar por `TIME_WAIT`.
-![](capturas/)
+
+![](capturas/Ejercicio27e_foto1_syn_sent.png)
+*Figura 16. Estado `SYN_SENT`. Con el puerto 8000 de n33 bloqueado por `iptables`, el `SYN` emitido por n34 no obtiene respuesta y el socket `16.0.0.10:59016 -> 16.0.5.130:8000` permanece en `SYN-SENT`. La columna `Send-Q` en 1 indica el segmento pendiente de confirmación.*
+
+![](capturas/Ejercicio27e_foto2_fin_wait2.png)
+*Figura 17. Estado `FIN_WAIT_2`. n33 recibió los datos y quedó dormido sin cerrar; n34, que ya envió su `FIN` mediante `nc -N`, muestra el socket `16.0.0.10:38900` en `FIN-WAIT-2` a la espera del `FIN` del otro extremo.*
+
+![](capturas/Ejercicio27e_foto3_time_wait.png)
+*Figura 18. Estado `TIME_WAIT`. Tras completarse la transferencia de los 200000 bytes, n34 --extremo que inició el cierre-- retiene los sockets en `TIME-WAIT`. Se observan dos: el de la transferencia y el de la prueba anterior, que ya recibió el `FIN` de n33 y transitó de `FIN-WAIT-2` a `TIME-WAIT`.*
+
+![](capturas/Ejercicio27e_foto4_2msl.png)
+*Figura 19. Medición del 2MSL. El bucle cronometra la permanencia del socket `16.0.0.10:52942` en `TIME-WAIT`, desde que se cierra la conexión hasta que desaparece de la tabla, y arroja **61 segundos**. El valor corresponde a los 60 segundos que el kernel de Linux fija en `TCP_TIMEWAIT_LEN` más el segundo de granularidad del propio bucle de medición (`sleep 1`).*
 
 ## 27.f — Conexión a un puerto sin proceso escuchando
 
@@ -328,7 +354,9 @@ En n33 observamos (luego de presionar Crtl + C) la salida de `tcpdump` en n33. V
 * **Notificación de TCP:** Al recibir un segmento `SYN` en un puerto donde no hay ningún proceso en estado `LISTEN`, el stack TCP del host destino responde de forma inmediata y activa con un segmento que lleva los flags **`RST, ACK`** (mostrado como `[R.]` en `tcpdump`).
 * **Significado de los flags:** El `ACK` acusa recibo del `SYN` recibido (`ack = seq + 1`) y el `RST` (*Reset*) ordena abortar el intento de conexión al instante, sin iniciar el *3-way handshake* ni dejar el socket en espera.
 * **Efecto en el cliente:** Al recibir el `RST, ACK`, el sistema operativo del cliente cierra el socket inmediatamente y le devuelve a la aplicación el error **`Connection refused`**.
-![](capturas/)
+
+![](capturas/Ejercicio27f_foto1_rst.png)
+*Figura 20. Conexión a un puerto sin proceso en escucha. `nc` en n34 falla de inmediato con `Connection refused`. El intento se repitió dos veces y `tcpdump` en n33 registra exactamente dos paquetes por intento (`4 packets captured`): el `SYN` de n34 --con las opciones habituales `mss 1460, sackOK, TS, wscale 7`-- y la respuesta `RST, ACK` (`[R.]`), que llega en el mismo microsegundo, lleva `ack = seq + 1` y `win 0`, y aborta la conexión sin llegar a establecerla.*
 ## 27.g — Activación del control de flujo
 
 Para forzar la activación del control de flujo se ejecutó el receptor en modo `--lento`, que reduce el buffer de recepción mediante `setsockopt(SO_RCVBUF, 2048)` e introduce una demora entre lecturas sucesivas. El emisor, en cambio, transmite a la velocidad del enlace.
@@ -355,10 +383,10 @@ La ventana anunciada no alcanza los 2048 bytes solicitados en `SO_RCVBUF` porque
 **Observación sobre la medición:** el control de flujo limita al TCP del emisor y no de manera inmediata a la aplicación. Mientras exista espacio en el buffer de envío del socket, `sendall()` retorna sin bloquearse y los bytes quedan encolados en el núcleo, de modo que el programa emisor puede finalizar antes de que la transferencia haya concluido en la red. Por ese motivo la duración se midió sobre la captura y no sobre el tiempo de ejecución del emisor.
 
 ![](capturas/Ejercicio27g_foto1_zerowindow.png)
-*Figura X. Segmentos `[TCP ZeroWindow]` y `[TCP Window Update]` emitidos por n33 con el receptor en modo lento. El panel de detalle confirma `Window size value: 0`. De 1390 paquetes capturados, 275 (19,8 %) corresponden a estos dos eventos.*
+*Figura 21. Segmentos `[TCP ZeroWindow]` y `[TCP Window Update]` emitidos por n33 con el receptor en modo lento. El panel de detalle confirma `Window size value: 0`. De 1390 paquetes capturados, 275 (19,8 %) corresponden a estos dos eventos.*
 
 ![](capturas/Ejercicio27g_foto2_ventana.png)
-*Figura X. Gráfico Window Scaling del sentido n34 → n33: la ventana anunciada por el receptor oscila continuamente entre 0 y ~1460 bytes durante los 27 s que dura la transferencia, cerrándose cada vez que el buffer se llena y reabriéndose cuando la aplicación consume.*
+*Figura 22. Gráfico Window Scaling del sentido n34 → n33: la ventana anunciada por el receptor oscila continuamente entre 0 y ~1460 bytes durante los 27 s que dura la transferencia, cerrándose cada vez que el buffer se llena y reabriéndose cuando la aplicación consume.*
 
 ## 27.h — Pérdida en un enlace
 
@@ -396,13 +424,13 @@ En la captura se observan segmentos marcados `[TCP Retransmission]`, `[TCP Fast 
 En los tres escenarios ensayados el archivo se recibió completo y con hash SHA-256 coincidente: TCP recupera la totalidad de los datos perdidos retransmitiendo desde el primer byte no reconocido. El costo de la pérdida se paga en segmentos adicionales y, cuando llegan a vencer temporizadores de retransmisión, también en tiempo.
 
 ![](capturas/Ejercicio27h_foto1_retransmisiones.png)
-*Figura X. Anomalías detectadas por Wireshark con 20 % de pérdida: `[TCP Fast Retransmission]`, `[TCP Retransmission]` (incluso del segmento FIN), `[TCP Dup ACK]` y `[TCP Out-Of-Order]`. 82 de 271 paquetes (30,3 %) corresponden a eventos de recuperación.*
+*Figura 23. Anomalías detectadas por Wireshark con 20 % de pérdida: `[TCP Fast Retransmission]`, `[TCP Retransmission]` (incluso del segmento FIN), `[TCP Dup ACK]` y `[TCP Out-Of-Order]`. 82 de 271 paquetes (30,3 %) corresponden a eventos de recuperación.*
 
 ![](capturas/Ejercicio27h_foto2_stevens.png)
-*Figura X. Gráfico Time Sequence (Stevens) del sentido n34 → n33. Se observan cuatro mesetas planas de ~200 ms —cada una corresponde a un RTO vencido, cuyo mínimo en Linux es precisamente 200 ms— seguidas de ráfagas verticales de retransmisión.*
+*Figura 24. Gráfico Time Sequence (Stevens) del sentido n34 → n33. Se observan cuatro mesetas planas de ~200 ms —cada una corresponde a un RTO vencido, cuyo mínimo en Linux es precisamente 200 ms— seguidas de ráfagas verticales de retransmisión.*
 
 ![](capturas/Ejercicio27h_foto3_integridad.png)
-*Figura X. Verificación de integridad: con `netem loss 20%` activo, el archivo recibido conserva el mismo hash SHA-256 que el original.*
+*Figura 25. Verificación de integridad: con `netem loss 20%` activo, el archivo recibido conserva el mismo hash SHA-256 que el original.*
 
 ### Resumen: los dos controles
 

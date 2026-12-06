@@ -38,7 +38,7 @@ Dirección de trabajo que pide el enunciado: **n34 (emisor) → n33 (receptor)**
 Armada para que **nadie espere a nadie**: los tres arrancan el minuto cero.
 A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CORE.
 
-### Persona A — UDP ·  **LAUTARO** (en curso)
+### Persona A — UDP ·  **LAUTARO**  _(capturas completas — falta la prosa de 26.b, 26.c y 26.d)_
 - [x] **26.a** — `src/udp_send.py` y `src/udp_recv.py` (escritos y probados con hash sha-256).
 - [x] **26.b** — interoperar con netcat en las dos direcciones:
       - `nc -u -l 8000 > /tmp/file-out`  ← contra nuestro `udp_send.py`
@@ -46,7 +46,7 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
 - [x] **26.c** — enviar datos **antes** de levantar el servidor; ver cómo lo notifica
       el stack (ICMP Port Unreachable 3/3). Comparar estados con `ss -u -a`.
       Agregar pérdida a un enlace y ver qué pasa (spoiler: UDP no reacciona).
-- [ ] **26.d** — capturar con Wireshark y mostrar el **formato del datagrama UDP**
+- [x] **26.d** — capturar con Wireshark y mostrar el **formato del datagrama UDP**
       (4 campos: puerto origen, destino, longitud, checksum) y su encapsulación en IP.
 
 ### Persona B — TCP  ·  **MATÍAS**  _(completa — 10 capturas)_
@@ -61,33 +61,39 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
       enlace → Configure → loss %). Capturar retransmisiones.
       Responder: se activa el **control de congestión** (no el de flujo).
 
-### Persona C — Servicios y estados TCP
+### Persona C — Servicios y estados TCP  ·  **DAVID**  _(completa)_
 *(Es quien necesita la topología desde el inicio — ya la tenemos andando.)*
-- [ ] **27.c** — en **n34** levantar servicios extra (`echo`, `discard`) con `inetd`.
-      Si CORE no trae `inetd`, se simulan con dos scripts Python de 5 líneas.
-      Verificar con `ss -tulnp`.
-- [ ] **27.d** — desde **n33** conectarse a `discard` (puerto 9) y a `echo` (puerto 7),
+- [x] **27.c** — en **n34** levantar servicios extra (`echo`, `discard`) con `inetd`.
+      El binario ya viene en la imagen (`inetutils-inetd`): no hay que instalar nada.
+      La configuración y el lanzamiento van **dentro del nodo**, en su propio directorio
+      de trabajo (`/tmp` es compartido con la VM y no es escribible desde el namespace).
+      Verificar con `ss -atunp`.
+- [x] **27.d** — desde **n33** conectarse a `discard` (puerto 9) y a `echo` (puerto 7),
       enviar datos y capturar. Analizar: cantidad de segmentos, flags, y las
       **opciones del encabezado TCP** (MSS, SACK permitted, Window Scale, Timestamps).
-- [ ] **27.e** — generar y capturar los estados **SYN_SENT**, **TIME_WAIT**, **FIN_WAIT2**.
+- [x] **27.e** — generar y capturar los estados **SYN_SENT**, **TIME_WAIT**, **FIN_WAIT2**.
       Responder: el cierre activo queda en `TIME_WAIT`; la conexión se cierra en
       **3 o 4 segmentos** según si el otro extremo junta su ACK con su FIN;
-      medir el **2MSL** con `cat /proc/sys/net/ipv4/tcp_fin_timeout`.
-- [ ] **27.f** — conectar a un **puerto sin proceso escuchando** → TCP responde con
+      medir el **2MSL** cronometrando cuánto permanece el socket en `TIME-WAIT`
+      (en Linux son 60 s fijos en el kernel, `TCP_TIMEWAIT_LEN`; **no** se lee de
+      `tcp_fin_timeout`, que es el timeout de `FIN_WAIT_2`, otra cosa distinta).
+- [x] **27.f** — conectar a un **puerto sin proceso escuchando** → TCP responde con
       un segmento **RST, ACK**. Capturarlo.
 
 ### Los tres, al final
-- [ ] Juntarse una vez, levantar la topología y sacar las **capturas definitivas**.
-- [ ] Escribir un único `informe.md` con las capturas embebidas.
+- [x] Levantar la topología y sacar las **capturas definitivas** (25 figuras).
+- [x] Unificar todo en `informe.md` con las capturas embebidas y numeradas de corrido.
+- [ ] **Conclusiones generales** del TP (último punto pendiente).
 
 ---
 
 ## 4. Checklist de entrega
 
-- [ ] `src/` con los 4 programas
-- [ ] `capturas/` con los PNG numerados por inciso (`Ejercicio26a_foto1.png`, etc.)
+- [x] `src/` con los 4 programas
+- [x] `capturas/` con los PNG numerados por inciso (`Ejercicio26a_foto1.png`, etc.)
+- [x] Verificar que todas las figuras del informe resuelven (25/25, sin huérfanas)
 - [ ] `informe.md` con todos los incisos respondidos, sin "no realizado"
-- [ ] Verificar que todas las figuras del informe resuelven
+      → falta la prosa de 26.b, 26.c y 26.d, y las conclusiones generales
 - [ ] Carpeta `Entrega/` con: informe (md y pdf), programas, capturas y el `.imn`
 
 ---
