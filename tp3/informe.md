@@ -183,6 +183,8 @@ Eviamos datos desde n33:
 ```bash
 echo "Hola discard" | nc -N 16.0.0.10 9
 ```
+Captura de la consola de n34: 
+![](capturas/discardV.png)
 Conexion al servicio echo (puerto 7), iniciamos la captura en n34:
 ```bash
 tcpdump -l -i eth0 -n tcp port 7
@@ -191,6 +193,8 @@ Enviamos datos desde n33:
 ```bash
 echo "Hola echo" | nc -N 16.0.0.10 7
 ```
+Captura de la consola de n34: 
+![](capturas/echoV.png)
 ### Conclusiones — Servicios `discard` y `echo` sobre TCP 
 
 #### 1. Cantidad de segmentos
