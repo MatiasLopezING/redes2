@@ -15,17 +15,32 @@ de ejecutarlo**, así se ve igual qué está corriendo.
 
 **Regla única: primero n33, después n34.** (La excepción es el paso 10.)
 
-### Lo primero, en cada terminal
+### Las rutas, por si te olvidás
+
+Todo está en la **carpeta compartida de la máquina virtual**. Los comandos de
+este archivo ya vienen con la ruta completa escrita: no hay que definir nada.
+
+| | |
+|---|---|
+| **Los programas** | `/media/sf_tpi/tp3/src/` |
+| **El script** | `/media/sf_tpi/tp3/demo/demo.sh` |
+| **La topología y `levantar.sh`** | `/media/sf_tpi/tp2/` |
+| **n33** (receptor) | `16.0.5.130` |
+| **n34** (emisor) | `16.0.0.10` |
+
+Si te perdés, desde cualquier nodo:
 
 ```bash
-S=/media/sf_tpi/tp3/src
-D=/media/sf_tpi/tp3/demo/demo.sh
+ls /media/sf_tpi/tp3/src/
 ```
+
+Tienen que aparecer `udp_send.py`, `udp_recv.py`, `tcp_send.py` y `tcp_recv.py`.
+Si la carpeta no existe, la compartida no está montada: reiniciar la VM.
 
 ### Entre inciso e inciso
 
 ```bash
-bash $D limpiar
+bash /media/sf_tpi/tp3/demo/demo.sh limpiar
 ```
 
 > **Esto no es opcional.** Mata procesos colgados, saca el `netem` y borra la
@@ -34,8 +49,8 @@ bash $D limpiar
 
 | Comando | Para qué |
 |---|---|
-| `bash $D chequeo` | Verifica que esté todo listo. **En los dos nodos, antes de empezar.** |
-| `bash $D limpiar` | Deja el nodo en cero. Ante cualquier duda, esto. |
+| `bash /media/sf_tpi/tp3/demo/demo.sh chequeo` | Verifica que esté todo listo. **En los dos nodos, antes de empezar.** |
+| `bash /media/sf_tpi/tp3/demo/demo.sh limpiar` | Deja el nodo en cero. Ante cualquier duda, esto. |
 
 ---
 
@@ -56,14 +71,14 @@ El que no está mostrando conviene que tenga este archivo abierto para soplar.
 1. CORE → abrir `tp2/topologia.imn` → **Start**
 2. En la VM: `sudo bash /media/sf_tpi/tp2/configs/levantar.sh` → debe decir **25/25**
 3. Terminal de **n33** y de **n34**, lado a lado, **letra grande** (Ctrl + Shift + `+`)
-4. En cada una: definir `S` y `D`, y correr `bash $D chequeo` → **todo OK**
+4. En cada una: `bash /media/sf_tpi/tp3/demo/demo.sh chequeo` → tiene que dar **todo OK**
 5. Ensayar el paso 7 entero
 6. Compartir pantalla con **CORE + las dos terminales** visibles
 
 ### Al abrir
 
 > *"Trabajamos sobre la misma topología del TP2: n34 es el emisor, n33 el
-> receptor. Los programas están en una carpeta compartida, en `$S`."*
+> receptor. Los programas están en una carpeta compartida de la VM."*
 
 ---
 
@@ -77,14 +92,14 @@ El que no está mostrando conviene que tenga este archivo abierto para soplar.
 
 ```bash
 # n33
-python3 $S/udp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/udp_recv.py 8000 /tmp/file-out
 sha256sum /tmp/file-out
 ```
 ```bash
 # n34
 head -c 102400 /dev/urandom > /tmp/file-in
 sha256sum /tmp/file-in
-python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/udp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Se ve:** `enviados 102400` · `recibidos 102400` · los dos hashes iguales.
@@ -118,13 +133,13 @@ sha256sum /tmp/file-out
 ```
 ```bash
 # n34
-python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/udp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Sentido 2 — netcat contra nuestro receptor**
 ```bash
 # n33
-python3 $S/udp_recv.py 8000 /tmp/file-out     # NO termina solo: Ctrl+C
+python3 /media/sf_tpi/tp3/src/udp_recv.py 8000 /tmp/file-out     # NO termina solo: Ctrl+C
 sha256sum /tmp/file-out
 ```
 ```bash
@@ -159,7 +174,7 @@ ss -u -a -n | grep 8000
 ```bash
 # n34
 head -c 38 /dev/urandom > /tmp/file-in
-python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/udp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Se ve:** 4 paquetes → UDP `Len=38`, ICMP, UDP `Len=0`, ICMP.
@@ -186,7 +201,7 @@ En el detalle: **`Type: 3`** / **`Code: 3`**.
 
 
 ```bash
-bash $D 26c2      # sólo n33
+bash /media/sf_tpi/tp3/demo/demo.sh 26c2      # sólo n33
 ```
 
 > Van 9 comandos con procesos en segundo plano y `pkill` entre medio: por eso va
@@ -209,7 +224,7 @@ bash $D 26c2      # sólo n33
 
 ```bash
 # n33
-python3 $S/udp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/udp_recv.py 8000 /tmp/file-out
 sha256sum /tmp/file-out
 ```
 ```bash
@@ -217,7 +232,7 @@ sha256sum /tmp/file-out
 tc qdisc add dev eth0 root netem loss 30%
 head -c 102400 /dev/urandom > /tmp/file-in
 sha256sum /tmp/file-in
-python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/udp_send.py 16.0.5.130 8000 /tmp/file-in
 tc qdisc del dev eth0 root
 ```
 
@@ -255,12 +270,12 @@ aparecer unos **75**. Se cuenta a simple vista y no hace falta ningún gráfico.
 
 ```bash
 # n33
-python3 $S/udp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/udp_recv.py 8000 /tmp/file-out
 ```
 ```bash
 # n34 — 24 bytes, para que la cuenta quede a la vista
 head -c 24 /dev/urandom > /tmp/file-in
-python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/udp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Decir — la cadena, de abajo hacia arriba:**
@@ -294,14 +309,14 @@ python3 $S/udp_send.py 16.0.5.130 8000 /tmp/file-in
 
 ```bash
 # n33
-python3 $S/tcp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out
 sha256sum /tmp/file-out
 ```
 ```bash
 # n34
 head -c 200000 /dev/urandom > /tmp/file-in
 sha256sum /tmp/file-in
-python3 $S/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Decir:**
@@ -338,13 +353,13 @@ sha256sum /tmp/file-out
 ```
 ```bash
 # n34
-python3 $S/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Sentido 2**
 ```bash
 # n33
-python3 $S/tcp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out
 sha256sum /tmp/file-out
 ```
 ```bash
@@ -365,7 +380,7 @@ cat /tmp/file-in | nc -N 16.0.5.130 8000
 
 
 ```bash
-bash $D 27c       # sólo n34
+bash /media/sf_tpi/tp3/demo/demo.sh 27c       # sólo n34
 ```
 
 > Es un heredoc de 6 líneas para el `inetd.conf`: por eso va por script.
@@ -472,7 +487,7 @@ iptables -L INPUT -n
 
 
 ```bash
-bash $D 27e2      # n33, después n34
+bash /media/sf_tpi/tp3/demo/demo.sh 27e2      # n33, después n34
 ```
 
 > Del lado de n33 va un one-liner de Python de ~200 caracteres con comillas
@@ -497,7 +512,7 @@ bash $D 27e2      # n33, después n34
 > ese minuto es justamente lo que estamos midiendo."*
 
 ```bash
-bash $D 27e3      # n33, después n34
+bash /media/sf_tpi/tp3/demo/demo.sh 27e3      # n33, después n34
 ```
 
 **Decir mientras espera:**
@@ -552,12 +567,12 @@ Seleccionar el segundo y desplegar *Flags*: `Reset: Set` y `Acknowledgment: Set`
 
 ```bash
 # n33
-python3 $S/tcp_recv.py 8000 /tmp/file-out --lento
+python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out --lento
 sha256sum /tmp/file-out
 ```
 ```bash
 # n34
-python3 $S/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 ```
 
 **Decir mientras corre:**
@@ -589,13 +604,13 @@ python3 $S/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 
 ```bash
 # n33
-python3 $S/tcp_recv.py 8000 /tmp/file-out
+python3 /media/sf_tpi/tp3/src/tcp_recv.py 8000 /tmp/file-out
 sha256sum /tmp/file-out
 ```
 ```bash
 # n34
 tc qdisc add dev eth0 root netem loss 20%
-python3 $S/tcp_send.py 16.0.5.130 8000 /tmp/file-in
+python3 /media/sf_tpi/tp3/src/tcp_send.py 16.0.5.130 8000 /tmp/file-in
 tc qdisc del dev eth0 root
 ```
 
@@ -624,14 +639,14 @@ vencidos; 200 ms es el RTO mínimo de Linux.
 
 | Síntoma | Qué hacer |
 |---|---|
-| Queda colgado | `Ctrl+C`, después `bash $D limpiar` |
-| `Address already in use` | `bash $D limpiar` y repetir |
-| Transferencia rarísima de lenta | Quedó un `netem`: `bash $D limpiar` |
+| Queda colgado | `Ctrl+C`, después `bash /media/sf_tpi/tp3/demo/demo.sh limpiar` |
+| `Address already in use` | `bash /media/sf_tpi/tp3/demo/demo.sh limpiar` y repetir |
+| Transferencia rarísima de lenta | Quedó un `netem`: `bash /media/sf_tpi/tp3/demo/demo.sh limpiar` |
 | El paso 10 no captura nada | Falta correr el paso 9 |
 | Wireshark sale plano | Estás viendo el sentido sin datos: **Switch Direction** |
 | Menú de gráficos en gris | Seleccioná primero un paquete TCP |
-| `$S` o `$D` vacíos | Se abrió una terminal nueva: volver a definirlos |
-| Cualquier cosa rara | `bash $D chequeo` en los dos nodos |
+| `No such file or directory` | Ver que exista `/media/sf_tpi/tp3/src/`: si no, la compartida no está montada |
+| Cualquier cosa rara | `bash /media/sf_tpi/tp3/demo/demo.sh chequeo` en los dos nodos |
 
 ## Dónde arrancar Wireshark
 
