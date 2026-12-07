@@ -58,6 +58,18 @@ Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por s�
 
 ## 26.b — Interacción con netcat
 
+Se verificó la interoperabilidad de los programas desarrollados con la herramienta netcat, realizando pruebas en ambos sentidos: utilizando netcat como emisor y como receptor.
+
+En la primera prueba, se utilizó netcat como cliente en n34 para enviar el archivo(`nc -u`) hacia el servidor Python(`udp_recv.py`) ejecutándose en n33. Para ello, se utilizó:
+
+En la segunda prueba se invirtieron los roles: el receptor fue netcat(`nc -u -l`), mientras que el emisor fue el programa Python (`udp_send.py`).
+
+En ambos casos, el archivo recibido se comparó con el original mediante el cálculo del hash SHA-256. Los valores coincidentes permitieron verificar que, durante las pruebas realizadas, el contenido recibido fue idéntico al enviado.
+
+**Interoperabilidad**: La comunicación fue posible porque tanto los programas desarrollados como netcat utilizan sockets UDP y transmiten los datos como carga útil de los datagramas, sin requerir un formato de aplicación particular para estas pruebas. Por lo tanto, cualquiera de las herramientas puede actuar como emisor o receptor, siempre que se utilicen la dirección IP y el puerto correspondientes.
+
+Es importante destacar que UDP no establece una conexión ni dispone de un mecanismo propio para indicar que una transmisión terminó. Por este motivo, mientras que el programa Python utiliza un datagrama vacío como marca de fin de archivo, netcat no incorpora automáticamente ese mismo criterio. En las pruebas con netcat fue necesario finalizar el proceso manualmente una vez realizada la transferencia.
+
 ![](capturas/Ejercicio26b_foto3_envio-nc.png)
 *Figura 3. Envío con netcat(`nc -u`) contra nuestro servidor(`udp_recv.py`) y verificación con hash coincidentes.*
 
@@ -66,13 +78,74 @@ Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por s�
 
 ## 26.c — Envío sin servidor corriendo, estados y pérdida
 
+**Envío sin un servidor escuchando**
+
+Se intentó enviar un archivo desde n34 hacia el puerto UDP 8000 de n33 sin que hubiera previamente un proceso receptor asociado a dicho puerto.
+
+A diferencia de TCP, UDP no necesita establecer una conexión antes de transmitir datos. Por lo tanto, el emisor puede enviar datagramas incluso cuando no existe una aplicación escuchando en el puerto de destino. El envío puede completarse localmente sin que el programa emisor reciba una notificación inmediata del problema.
+
+Sin embargo, cuando el datagrama llega al destino y el sistema operativo comprueba que no existe un socket asociado al puerto UDP indicado, puede responder con un mensaje **ICMP de tipo Destination Unreachable, código Port Unreachable**.
+
+Esto fue lo observado en la captura: n34 transmitió los datagramas UDP hacia n33 y el sistema operativo de este último respondió con un mensaje ICMP Port Unreachable. De esta manera, el stack de red notificó que no había ninguna aplicación escuchando en el puerto de destino.
+
+Esta situación permite diferenciar el comportamiento de UDP respecto de TCP. En TCP, intentar establecer una conexión contra un puerto cerrado normalmente provoca una respuesta RST, que genera el error **Connection refused** en el cliente. En UDP, en cambio, no existe un establecimiento de conexión y la notificación del puerto cerrado se realiza mediante ICMP, es decir, a nivel capa de red.
+
 ![](capturas/Ejercicio26c_foto5_envio-sin-escucha.png)
 *Figura 5. Envío desde n34 a n33 sin servidor escuchando(izquierda) y recepción de mensaje `ICMP Port Unreachable`(derecha), indicando que el sistema operativo del destino notificó que no hay una aplicación asociada a ese puerto.*
+
+**Efecto de introducir pérdida en el enlace**
+
+Por último, se incorporó pérdida artificial de paquetes en la interfaz eth0 de n34 para analizar cómo afecta al envío UDP. Para ello se utilizó tc con la disciplina de cola netem, que permite emular condiciones de red como retardo, pérdida y duplicación de paquetes.
+
+```bash
+sudo tc qdisc add dev eth0 root netem loss 30%
+```
+
+La configuración introduce una probabilidad de pérdida del 30 % sobre los paquetes que salen por dicha interfaz. Luego se repitió la transferencia del archivo desde n34 hacia n33.
+
+A diferencia de TCP, UDP no cuenta con mecanismos propios de confirmación ni retransmisión. Por lo tanto, cuando un datagrama se pierde durante el recorrido, el protocolo no realiza automáticamente un nuevo envío. El receptor simplemente no recibe los datos correspondientes a ese datagrama.
+
+Esto puede provocar que el archivo recibido tenga un tamaño menor o que su contenido sea diferente al original. También puede perderse el datagrama vacío utilizado por nuestro programa como indicador de fin de archivo, lo que impediría que el receptor detecte la finalización de la transferencia y termine normalmente.
+
+La captura permite observar la pérdida de paquetes mediante la cantidad de bytes enviados y recibidos. La principal diferencia respecto de una transmisión sin pérdida es que algunos datagramas enviados por n34 no llegan a n33. Esto evidencia que UDP no garantiza la entrega de los datos ni recupera por sí mismo los paquetes perdidos.
+
 
 ![](capturas/Ejercicio26c_foto6_tranferencia-con-perdida.png)
 *Figura 6. Transferencia de archivo agregando pérdida en el enlace eth0 de n34.*
 
 ## 26.d — Captura: formato del datagrama UDP
+
+Para analizar el formato de los datagramas UDP y su encapsulamiento en IP se capturó el tráfico generado durante las pruebas anteriores. En particular, se examinó un datagrama UDP enviado desde n34 hacia n33, identificando los campos de sus encabezados mediante el analizador de paquetes.
+
+UDP se encuentra en la capa de transporte y sus datos se encapsulan dentro de un paquete IP. En este caso, al utilizar IPv4, el campo Protocol del encabezado IP toma el valor 17, que identifica al protocolo UDP.
+
+El datagrama UDP está compuesto por un encabezado de 8 bytes y una carga útil (payload) de longitud variable. El encabezado contiene cuatro campos de 16 bits cada uno:
+
+|Campo|Tamaño|Descripción|
+|---|---|---|
+|Puerto de origen (Source Port)|16 bits|Identifica el puerto del proceso emisor.|
+|Puerto de destino (Destination Port)|16 bits|Identifica el puerto de la aplicación receptora.|
+|Longitud (Length)|16 bits|Indica la longitud total del datagrama UDP, incluyendo encabezado y datos.|
+|Suma de comprobación (Checksum)|16 bits|Permite detectar errores en el encabezado y los datos del datagrama.|
+
+La longitud mínima de un datagrama UDP es de 8 bytes, correspondientes únicamente al encabezado. En las transmisiones de archivos realizadas, el campo de datos contiene los bytes leídos desde el archivo de origen. En el caso particular del datagrama vacío enviado por nuestro programa para indicar el fin de la transferencia, la carga útil tiene longitud cero y el datagrama conserva igualmente su encabezado de 8 bytes.
+
+**Encapsulamiento**
+
+El proceso de encapsulamiento puede representarse de la siguiente manera:
+
+1. La aplicación entrega los datos al socket UDP.
+
+2. UDP agrega su encabezado de 8 bytes, incluyendo los puertos de origen y destino.
+
+3. IP agrega su propio encabezado, que contiene las direcciones IP de origen y destino y el identificador del protocolo de transporte encapsulado.
+
+4. Finalmente, el paquete IP se transmite a través de la red dentro de una trama de la capa de enlace.
+
+Por lo tanto, desde el punto de vista de IP, el datagrama UDP completo constituye su carga útil. A su vez, desde el punto de vista de UDP, los datos de la aplicación constituyen su carga útil.
+
+Esta estructura permite que IP se encargue del direccionamiento y del transporte del paquete entre hosts, mientras que UDP utiliza los puertos para identificar las aplicaciones que intervienen en la comunicación.
+
 
 ![](capturas/Ejercicio26d_foto7_datagramaUDP.png)
 *Figura 7. Datagrama UDP encapsulado en IPv4.*
