@@ -30,15 +30,18 @@ Programas utilizados: ver `src/README.md`.
 
 ## 26.a — Programas de envío y recepción
 
-Descripción de los programas
+**Descripción de los programas**
+
 Para realizar la transferencia de archivos mediante UDP se desarrollaron dos programas en Python: un cliente emisor (udp_send.py) y un servidor receptor (udp_recv.py).
 
 **Programa emisor — udp_send.py**
+
 El programa emisor recibe como argumentos la dirección IP del nodo destino, el puerto UDP y la ruta del archivo que se desea transmitir.
 Inicialmente, abre el archivo en modo lectura binaria. Luego, lee su contenido en bloques de hasta 1024 bytes y envía cada bloque mediante la función `sendto()` de un socket UDP IPv4.
 Al finalizar la lectura del archivo, el cliente envía un datagrama vacío para indicar que no quedan más datos por transmitir.
 
 **Programa receptor — udp_recv.py**
+
 El programa receptor recibe como argumentos el puerto UDP en el que debe escuchar y la ruta del archivo de salida.
 Crea un socket UDP IPv4 y lo asocia al puerto especificado mediante `bind()`. Una vez iniciado, permanece esperando datagramas utilizando `recvfrom()`.
 Cada datagrama recibido se escribe en el archivo de salida. Cuando recibe un datagrama vacío, interpreta que la transferencia ha finalizado, cierra el archivo y termina la recepción.
@@ -60,7 +63,15 @@ Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por s�
 
 Se verificó la interoperabilidad de los programas desarrollados con la herramienta netcat, realizando pruebas en ambos sentidos: utilizando netcat como emisor y como receptor.
 
-En la primera prueba, se utilizó netcat como cliente en n34 para enviar el archivo(`nc -u`) hacia el servidor Python(`udp_recv.py`) ejecutándose en n33. Para ello, se utilizó:
+En la primera prueba, se utilizó netcat como cliente en n34 para enviar el archivo(`nc -u`) hacia el servidor Python(`udp_recv.py`) ejecutándose en n33:
+
+```bash
+# en n33
+python3 udp_recv.py 8000 /tmp/file-out
+# en n34
+cat /tmp/file-in | nc -u 16.0.5.130 8000
+```
+
 
 En la segunda prueba se invirtieron los roles: el receptor fue netcat(`nc -u -l`), mientras que el emisor fue el programa Python (`udp_send.py`).
 
@@ -92,6 +103,32 @@ Esta situación permite diferenciar el comportamiento de UDP respecto de TCP. En
 
 ![](capturas/Ejercicio26c_foto5_envio-sin-escucha.png)
 *Figura 5. Envío desde n34 a n33 sin servidor escuchando(izquierda) y recepción de mensaje `ICMP Port Unreachable`(derecha), indicando que el sistema operativo del destino notificó que no hay una aplicación asociada a ese puerto.*
+
+**Estados observados con `ss`**
+
+El enunciado pide comparar los estados que muestra `ss` al utilizar los programas
+desarrollados y al utilizar netcat. Se levantó un receptor de cada tipo sobre el
+puerto 8000 y se consultó la tabla de sockets:
+
+```bash
+# con nuestro receptor
+python3 udp_recv.py 8000 /tmp/file-out &
+ss -u -a -n | grep 8000
+
+# con netcat
+nc -u -l 8000 > /dev/null &
+ss -u -a -n | grep 8000
+```
+
+En ambos casos el socket aparece en estado **`UNCONN`**, sin ninguna otra
+información de estado. El resultado es el mismo porque UDP **no mantiene estados
+de conexión**: lo único que existe es un socket asociado a un puerto, y al núcleo
+le resulta indistinto qué aplicación lo haya creado.
+
+La diferencia con TCP es inmediata. Un receptor TCP sobre el mismo puerto figura
+en `LISTEN`, y durante una conexión aparecen `ESTAB`, `FIN-WAIT-2`, `CLOSE-WAIT` o
+`TIME-WAIT` según la fase, tal como se analiza en el inciso 27.e. Esa máquina de
+estados es consecuencia directa de que TCP sea orientado a la conexión.
 
 **Efecto de introducir pérdida en el enlace**
 
@@ -147,8 +184,24 @@ Por lo tanto, desde el punto de vista de IP, el datagrama UDP completo constituy
 Esta estructura permite que IP se encargue del direccionamiento y del transporte del paquete entre hosts, mientras que UDP utiliza los puertos para identificar las aplicaciones que intervienen en la comunicación.
 
 
+Los valores de la captura permiten verificar el encapsulamiento de forma directa.
+Para un datagrama con 24 bytes de datos:
+
+| Capa | Campo | Valor | Composición |
+|---|---|---|---|
+| UDP | Length | 32 | 24 de datos + 8 de encabezado UDP |
+| IPv4 | Total Length | 52 | 32 del datagrama + 20 de encabezado IP |
+| Ethernet | frame | 66 | 52 del paquete IP + 14 de la trama |
+
+Conviene notar que el campo `Length` de UDP contabiliza **el encabezado junto con
+los datos**, y no únicamente la carga útil. El datagrama vacío que señala el fin de
+la transferencia aparece en la captura con `Len=0` y un tamaño de trama de 42 bytes
+(14 + 20 + 8), es decir, los tres encabezados sin ningún byte de datos.
+
 ![](capturas/Ejercicio26d_foto7_datagramaUDP.png)
-*Figura 7. Datagrama UDP encapsulado en IPv4.*
+*Figura 7. Datagrama UDP encapsulado en IPv4. Se observan `Protocol: UDP (17)` en el
+encabezado IP y los cuatro campos del encabezado UDP, con `Length: 32` para 24 bytes
+de datos.*
 
 ---
 
@@ -156,14 +209,16 @@ Esta estructura permite que IP se encargue del direccionamiento y del transporte
 
 ## 27.a — Programas de envío y recepción
 
-Descripción de los programas
+**Descripción de los programas**
 
 Para realizar la transferencia de archivos mediante TCP se desarrollaron dos programas en Python: un cliente emisor (`tcp_send.py`) y un servidor receptor (`tcp_recv.py`). Ambos utilizan únicamente la API de sockets de la biblioteca estándar, sin dependencias externas.
 
 **Programa emisor — tcp_send.py**
+
 El programa emisor recibe como argumentos la dirección IP del nodo destino, el puerto TCP y la ruta del archivo que se desea transmitir. Crea un socket TCP IPv4 y establece la conexión mediante `connect()`. Luego lee el archivo en bloques de hasta 4096 bytes y los entrega con `sendall()`, que garantiza la escritura completa de cada bloque. Al finalizar invoca `shutdown(SHUT_WR)`, que envía el segmento FIN y deja la conexión en medio cierre: el extremo emisor deja de transmitir pero continúa en condiciones de recibir.
 
 **Programa receptor — tcp_recv.py**
+
 El programa receptor recibe como argumentos el puerto TCP en el que debe escuchar y la ruta del archivo de salida. Crea un socket TCP IPv4, lo asocia al puerto mediante `bind()`, lo pone en escucha con `listen()` y acepta la conexión entrante con `accept()`. A partir de ese momento lee con `recv()` hasta que la llamada devuelve una secuencia vacía, y escribe cada bloque en el archivo de salida. Se utiliza la opción `SO_REUSEADDR` para poder relanzar el servidor sin esperar la expiración del estado TIME_WAIT de la conexión anterior.
 
 **Criterio de fin de archivo**
@@ -275,8 +330,7 @@ echo "Hola echo" | nc -N 16.0.0.10 7
 Resultado obtenido en la consola de n34: 
 
 ![](capturas/Ejercicio27d_foto2_echo.png)
-*Figura 15. Servicio `echo` (puerto 7). La conexión insume 10 segmentos: los mismos 3 de apertura y 3 de cierre que en `discard`, pero 4 de transferencia, porque n34 devuelve los 10 bytes recibidos en un segmento propio (`[P.]`, `length 10`) que n33 debe confirmar.*
-### Conclusiones — Servicios `discard` y `echo` sobre TCP 
+*Figura 15. Servicio `echo` (puerto 7). La conexión insume 10 segmentos: los mismos 3 de apertura y 3 de cierre que en `discard`, pero 4 de transferencia, porque n34 devuelve los 10 bytes recibidos en un segmento propio (`[P.]`, `length 10`)  — Servicios `discard` y `echo` sobre TCP 
 
 #### 1. Cantidad de segmentos
 * **Servicio `discard` (puerto 9) — 8 segmentos en total:**
@@ -300,7 +354,7 @@ Resultado obtenido en la consola de n34:
 
 ## 27.e — Estados: SYN_SENT, FIN_WAIT_2 y TIME_WAIT
 
-**SYN_SENT**: Es un estado de APERTURA del lado del Cliente. Cuando el Cliente intenta iniciar conexión con el Servidor manda un Flag SYN y se queda esperando en el estado **SYN_SENT** a que el Servidor le responda con un **SYN, ACK**.
+**SYN_SENT**: Es un estado de apertura, propio del extremo que abre activamente la conexión. Al intentar establecerla, ese extremo envía un segmento con el flag **SYN** y permanece en **SYN_SENT** hasta recibir el **SYN, ACK** del otro extremo.
 
 Para provocar y observar estos estados se utiliza `netcat` (`nc`), una herramienta de línea de comandos que permite abrir conexiones TCP o UDP directamente desde la terminal. Su función es conectar un socket de red con la entrada y la salida estándar: lo que se escribe en el extremo cliente (n34) se transmite por la red, y lo que llega por la red se imprime en la consola del extremo servidor (n33).
 
@@ -428,6 +482,7 @@ Al interrumpir la captura en n33 con `Ctrl + C`, la salida de `tcpdump` contiene
 
 ![](capturas/Ejercicio27f_foto1_rst.png)
 *Figura 20. Conexión a un puerto sin proceso en escucha. `nc` en n34 falla de inmediato con `Connection refused`. El intento se repitió dos veces y `tcpdump` en n33 registra exactamente dos paquetes por intento (`4 packets captured`): el `SYN` de n34 --con las opciones habituales `mss 1460, sackOK, TS, wscale 7`-- y la respuesta `RST, ACK` (`[R.]`), que llega en el mismo microsegundo, lleva `ack = seq + 1` y `win 0`, y aborta la conexión sin llegar a establecerla.*
+
 ## 27.g — Activación del control de flujo
 
 Para forzar la activación del control de flujo se ejecutó el receptor en modo `--lento`, que reduce el buffer de recepción mediante `setsockopt(SO_RCVBUF, 2048)` e introduce una demora entre lecturas sucesivas. El emisor, en cambio, transmite a la velocidad del enlace.
@@ -520,4 +575,45 @@ El emisor transmite como máximo **`min(cwnd, rwnd)`** bytes sin confirmar: en
 
 # Conclusiones
 
-> _A completar._
+El trabajo permitió contrastar los dos protocolos de transporte sobre una misma
+topología, con los mismos programas y el mismo archivo, variando únicamente el
+protocolo utilizado.
+
+**El fin de la transferencia.** UDP no provee ninguna forma de señalar que una
+transmisión terminó, de modo que el criterio debió definirse a nivel de aplicación:
+un datagrama de longitud cero. TCP, en cambio, lo resuelve dentro del protocolo, ya
+que el segmento FIN hace que `recv()` devuelva una secuencia vacía. La diferencia se
+hizo evidente al interoperar con netcat: sobre TCP la transferencia finaliza sola en
+ambos sentidos, mientras que sobre UDP el receptor no se entera de que la
+transmisión concluyó, porque netcat no adopta la convención definida por nosotros.
+
+**La confiabilidad.** Es el contraste más claro del trabajo. Con 30 % de pérdida
+configurada, UDP entregó 76 800 de los 102 400 bytes enviados y un hash distinto al
+original, sin que ninguno de los dos extremos lo advirtiera. Con 20 % de pérdida,
+TCP entregó el archivo completo y con el hash coincidente. El costo de esa garantía
+es temporal: la transferencia pasó de 4 ms a aproximadamente 1 s.
+
+**Los dos controles.** Las pruebas permitieron activarlos por separado y verificar
+que responden a causas distintas. El control de flujo se activó al frenar
+deliberadamente al receptor: la ventana anunciada descendió hasta `Win=0` y el
+emisor quedó limitado a unos 7,4 KB/s, determinados por la velocidad de consumo de
+la aplicación y no por la capacidad del enlace. El control de congestión se activó
+al introducir pérdida, con el receptor leyendo a plena velocidad y sin reducir en
+ningún momento su ventana. El emisor transmite como máximo `min(cwnd, rwnd)`: en el
+primer caso el límite lo impuso `rwnd`, en el segundo `cwnd`.
+
+**El costo de la pérdida no siempre es tiempo.** Con 5 % de pérdida la transferencia
+no mostró penalidad temporal apreciable: Fast Retransmit recuperó cada segmento en
+aproximadamente un RTT, y el costo se pagó en segmentos adicionales (151 frente a
+los 139 teóricos). La penalidad temporal apareció recién al 20 %, cuando comenzaron
+a vencer temporizadores de retransmisión, cuyo mínimo en Linux es de 200 ms.
+
+**El estado como consecuencia del diseño.** La diferencia entre ambos protocolos se
+refleja también en lo que el sistema operativo mantiene por cada socket. UDP sólo
+muestra `UNCONN`, mientras que TCP expone una máquina de estados completa, de la que
+se generaron y capturaron `SYN_SENT`, `FIN_WAIT_2`, `CLOSE_WAIT` y `TIME_WAIT`. Este
+último resultó el más ilustrativo: el extremo que cierra activamente retiene el
+socket durante 2MSL —61 segundos medidos sobre la plataforma, correspondientes a los
+60 que el kernel de Linux fija en `TCP_TIMEWAIT_LEN`— para poder responder una
+eventual retransmisión del FIN del otro extremo. Nada de esto existe en UDP,
+simplemente porque no hay conexión que administrar.

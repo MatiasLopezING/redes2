@@ -38,7 +38,7 @@ Dirección de trabajo que pide el enunciado: **n34 (emisor) → n33 (receptor)**
 Armada para que **nadie espere a nadie**: los tres arrancan el minuto cero.
 A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CORE.
 
-### Persona A — UDP ·  **LAUTARO**  _(capturas completas — falta la prosa de 26.b, 26.c y 26.d)_
+### Persona A — UDP ·  **LAUTARO**  _(completa)_
 - [x] **26.a** — `src/udp_send.py` y `src/udp_recv.py` (escritos y probados con hash sha-256).
 - [x] **26.b** — interoperar con netcat en las dos direcciones:
       - `nc -u -l 8000 > /tmp/file-out`  ← contra nuestro `udp_send.py`
@@ -83,7 +83,7 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
 ### Los tres, al final
 - [x] Levantar la topología y sacar las **capturas definitivas** (25 figuras).
 - [x] Unificar todo en `informe.md` con las capturas embebidas y numeradas de corrido.
-- [ ] **Conclusiones generales** del TP (último punto pendiente).
+- [x] **Conclusiones generales** del TP.
 
 ---
 
@@ -92,8 +92,7 @@ A y B pueden probar todo en su propia máquina con `127.0.0.1` antes de tocar CO
 - [x] `src/` con los 4 programas
 - [x] `capturas/` con los PNG numerados por inciso (`Ejercicio26a_foto1.png`, etc.)
 - [x] Verificar que todas las figuras del informe resuelven (25/25, sin huérfanas)
-- [ ] `informe.md` con todos los incisos respondidos, sin "no realizado"
-      → falta la prosa de 26.b, 26.c y 26.d, y las conclusiones generales
+- [x] `informe.md` con los 12 incisos respondidos y las conclusiones escritas
 - [ ] Carpeta `Entrega/` con: informe (md y pdf), programas, capturas y el `.imn`
 
 ---
