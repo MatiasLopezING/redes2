@@ -57,23 +57,31 @@ Este mecanismo permite delimitar el archivo recibido, aunque no incorpora por s�
 *Figura 1. Transferencia de archivo desde n34 a n33 y verificación con hash SHA-256.*
 
 ![](capturas/Ejercicio26a_foto2_trafico.png)
-*Figura 2. Captura del tráfico en la interfaz de n34(izquierda) y la de n33(derecha).*
+*Figura 2. Captura del tráfico en la interfaz de emisor n34(izquierda) y receptor n33(derecha).*
 
 ## 26.b — Interacción con netcat
 
 Se verificó la interoperabilidad de los programas desarrollados con la herramienta netcat, realizando pruebas en ambos sentidos: utilizando netcat como emisor y como receptor.
 
-En la primera prueba, se utilizó netcat como cliente en n34 para enviar el archivo(`nc -u`) hacia el servidor Python(`udp_recv.py`) ejecutándose en n33:
+En la primera prueba, se utilizó netcat como cliente en n34 para hacer la transferencia(`nc -u`) hacia el servidor Python(`udp_recv.py`) ejecutándose en n33:
 
 ```bash
 # en n33
-python3 udp_recv.py 8000 /tmp/file-out
+python3 $SRC/udp_recv.py 8000 /tmp/file-out
 # en n34
 cat /tmp/file-in | nc -u 16.0.5.130 8000
 ```
 
 
 En la segunda prueba se invirtieron los roles: el receptor fue netcat(`nc -u -l`), mientras que el emisor fue el programa Python (`udp_send.py`).
+
+```bash
+# en n33
+nc -u -l 8000 > /tmp/file-out
+# en n34
+phyton3 $SRC/udp_send.py 16.0.5.130 8000 /tmp/file-in
+```
+
 
 En ambos casos, el archivo recibido se comparó con el original mediante el cálculo del hash SHA-256. Los valores coincidentes permitieron verificar que, durante las pruebas realizadas, el contenido recibido fue idéntico al enviado.
 
@@ -97,7 +105,7 @@ A diferencia de TCP, UDP no necesita establecer una conexión antes de transmiti
 
 Sin embargo, cuando el datagrama llega al destino y el sistema operativo comprueba que no existe un socket asociado al puerto UDP indicado, puede responder con un mensaje **ICMP de tipo Destination Unreachable, código Port Unreachable**.
 
-Esto fue lo observado en la captura: n34 transmitió los datagramas UDP hacia n33 y el sistema operativo de este último respondió con un mensaje ICMP Port Unreachable. De esta manera, el stack de red notificó que no había ninguna aplicación escuchando en el puerto de destino.
+Esto fue lo observado en la figura 5: n34 transmitió los datagramas UDP hacia n33 y el sistema operativo de este último respondió con un mensaje **ICMP Port Unreachable**. De esta manera, el stack de red notificó que no había ninguna aplicación escuchando en el puerto de destino.
 
 Esta situación permite diferenciar el comportamiento de UDP respecto de TCP. En TCP, intentar establecer una conexión contra un puerto cerrado normalmente provoca una respuesta RST, que genera el error **Connection refused** en el cliente. En UDP, en cambio, no existe un establecimiento de conexión y la notificación del puerto cerrado se realiza mediante ICMP, es decir, a nivel capa de red.
 
@@ -106,7 +114,7 @@ Esta situación permite diferenciar el comportamiento de UDP respecto de TCP. En
 
 **Estados observados con `ss`**
 
-El enunciado pide comparar los estados que muestra `ss` al utilizar los programas
+Luego se hizo una comparación de los estados que muestra `ss` al utilizar los programas
 desarrollados y al utilizar netcat. Se levantó un receptor de cada tipo sobre el
 puerto 8000 y se consultó la tabla de sockets:
 
@@ -122,8 +130,7 @@ ss -u -a -n | grep 8000
 
 En ambos casos el socket aparece en estado **`UNCONN`**, sin ninguna otra
 información de estado. El resultado es el mismo porque UDP **no mantiene estados
-de conexión**: lo único que existe es un socket asociado a un puerto, y al núcleo
-le resulta indistinto qué aplicación lo haya creado.
+de conexión**: lo único que existe es un socket asociado a un puerto.
 
 La diferencia con TCP es inmediata. Un receptor TCP sobre el mismo puerto figura
 en `LISTEN`, y durante una conexión aparecen `ESTAB`, `FIN-WAIT-2`, `CLOSE-WAIT` o
@@ -144,7 +151,7 @@ A diferencia de TCP, UDP no cuenta con mecanismos propios de confirmación ni re
 
 Esto puede provocar que el archivo recibido tenga un tamaño menor o que su contenido sea diferente al original. También puede perderse el datagrama vacío utilizado por nuestro programa como indicador de fin de archivo, lo que impediría que el receptor detecte la finalización de la transferencia y termine normalmente.
 
-La captura permite observar la pérdida de paquetes mediante la cantidad de bytes enviados y recibidos. La principal diferencia respecto de una transmisión sin pérdida es que algunos datagramas enviados por n34 no llegan a n33. Esto evidencia que UDP no garantiza la entrega de los datos ni recupera por sí mismo los paquetes perdidos.
+La figura 6 permite observar la pérdida de paquetes mediante la cantidad de bytes enviados y recibidos. La principal diferencia respecto de una transmisión sin pérdida es que algunos datagramas enviados por n34 no llegan a n33. Esto evidencia que UDP no garantiza la entrega de los datos ni recupera por sí mismo los paquetes perdidos.
 
 
 ![](capturas/Ejercicio26c_foto6_tranferencia-con-perdida.png)
@@ -184,7 +191,7 @@ Por lo tanto, desde el punto de vista de IP, el datagrama UDP completo constituy
 Esta estructura permite que IP se encargue del direccionamiento y del transporte del paquete entre hosts, mientras que UDP utiliza los puertos para identificar las aplicaciones que intervienen en la comunicación.
 
 
-Los valores de la captura permiten verificar el encapsulamiento de forma directa.
+Los valores de la captura(figura 7) permiten verificar el encapsulamiento de forma directa.
 Para un datagrama con 24 bytes de datos:
 
 | Capa | Campo | Valor | Composición |
